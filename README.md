@@ -58,6 +58,22 @@ O servidor estará disponível em **http://localhost:5000**
 
 Acesse **Servidores** no menu superior e crie um login para cada servidor que participará do processo.
 
+#### Importar bens do SIGMAS (opcional)
+
+Além das planilhas, os bens principais podem ser importados direto do SIGMAS em **Importar SIGMAS** no menu superior. É preciso que a API do SIGMAS (projeto `api_sigmas`) esteja em execução; o endereço padrão é `http://127.0.0.1:8000` e pode ser trocado pela variável de ambiente `SIGMAS_API_URL`.
+
+1. Informe a data de corte ("Tombados até", padrão 31/12/2022). A tela lista as Naturezas de Despesa com a quantidade de bens **REGULARES** no SIGMAS e no sistema.
+2. Clique em **Prévia** na ND desejada: o sistema mostra quantos bens já estão cadastrados (não são alterados), quantos são novos e o destino de cada um.
+3. Clique em **Importar**. Bens novos de uma ND que já existe entram no mesmo grupo do dashboard (mesmo nome da planilha); para uma ND nova, informe a descrição.
+
+Bens novos idênticos (mesmo material+marca+modelo) a um grupo que já existe seguem as regras do sistema:
+- grupo já avaliado em M1/M2: recebem a mesma avaliação e vão para o mesmo servidor (pode ser desligado na prévia);
+- grupo avaliado em M3: ficam pendentes com o mesmo servidor (o valor depende do valor contábil e da data de cada bem);
+- grupo pendente já distribuído: vão para o mesmo servidor;
+- demais: ficam sem distribuição.
+
+> O SIGMAS não fornece as **agregações**; elas continuam vindo das planilhas. O "Valor Atual" (depreciado) também não está disponível na API e fica em branco nos bens importados. Cada importação é registrada no `audit_log`.
+
 #### 2. Distribuir os Bens
 
 Acesse **Distribuir** no menu superior. Existem estas formas de atribuir ou desfazer a distribuição:
@@ -93,6 +109,8 @@ Clique em **Exportar Excel** no Dashboard. O sistema gera cópias das planilhas 
 - Coluna 20 (nova, "REFERÊNCIA DO VALOR PESQUISADO") com a referência informada pelo servidor (ex.: "Novo e igual")
 
 > As demais colunas originais, inclusive a 11 (Estado de Conservação), são preservadas.
+
+Bens importados do SIGMAS não têm linha nas planilhas originais: para eles é gerado um arquivo à parte, `<planilha>_SIGMAS_avaliado_<data>.xlsx`, com as mesmas colunas.
 
 #### 6. Exportar Relatório em PDF
 
@@ -206,6 +224,7 @@ reavaliacao_bens/
 ├── pdf_report.py           # Geração do relatório PDF dos bens avaliados
 ├── backup.py               # Backup do banco + prints (local e pasta de rede)
 ├── offline_package.py      # Pacote de avaliação offline (download e importação)
+├── sigmas_import.py        # Importação de bens por ND pela API do SIGMAS
 ├── requirements.txt        # Dependências Python
 │
 ├── planilhas_excel/        # Planilhas originais (NUNCA modificar)
@@ -218,6 +237,8 @@ reavaliacao_bens/
 │   │   ├── usuarios.html
 │   │   ├── editar_usuario.html
 │   │   ├── distribuir.html
+│   │   ├── sigmas.html         # Importar do SIGMAS: lista de NDs
+│   │   ├── sigmas_previa.html  # Importar do SIGMAS: prévia da ND
 │   │   └── usuario_bens.html   # Bens de um servidor (admin)
 │   └── servidor/
 │       ├── avaliar.html        # Tela principal de avaliação

@@ -93,6 +93,12 @@ def init_db():
             conn.commit()
         except Exception:
             pass
+    # fonte do bem: NULL = planilha Excel; 'sigmas' = importado da API do SIGMAS
+    try:
+        conn.execute('ALTER TABLE assets ADD COLUMN fonte TEXT')
+        conn.commit()
+    except Exception:
+        pass
     conn.close()
 
 
@@ -906,3 +912,150 @@ def is_offline_checkout(asset_id, user_id):
     ).fetchone()
     conn.close()
     return row is not None
+
+
+# ── Importação do SIGMAS ───────────────────────────────────────────────────
+# Só bens principais (tipo NULL) vêm do SIGMAS; agregações continuam nas planilhas.
+
+def get_principal_count_by_nd():
+    """{natureza_despesa: quantidade de bens principais no sistema}."""
+    conn = get_db()
+    rows = conn.execute("""
+        SELECT natureza_despesa, COUNT(*) FROM assets
+        WHERE tipo IS NULL GROUP BY natureza_despesa
+    """).fetchall()
+    conn.close()
+    return {r[0]: r[1] for r in rows}
+
+
+def get_planilha_for_nd(nd):
+    """Nome da planilha que já agrupa os bens desta ND no sistema (a mais usada), ou None."""
+    conn = get_db()
+    row = conn.execute("""
+        SELECT planilha FROM assets WHERE natureza_despesa = ?
+        GROUP BY planilha ORDER BY COUNT(*) DESC LIMIT 1
+    """, (str(nd),)).fetchone()
+    conn.close()
+    return row[0] if row else None
+
+
+def get_principal_nrps_for_nd(nd):
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT nrp FROM assets WHERE tipo IS NULL AND natureza_despesa = ?", (str(nd),)
+    ).fetchall()
+    conn.close()
+    return {r[0] for r in rows}
+
+
+def _sigmas_context(conn):
+    """Estado atual usado para classificar bens vindos do SIGMAS:
+    - nrps: NRPs de bens principais já cadastrados (qualquer ND);
+    - reviewed: (material, marca, modelo) -> avaliação mais recente do grupo principal
+      (asset_id de origem, user_id, metodologia);
+    - pending_user: (material, marca, modelo) -> servidor com bens pendentes do grupo.
+    A chave de grupo é a mesma da propagação de save_review (sem planilha)."""
+    nrps = {r[0] for r in conn.execute("SELECT nrp FROM assets WHERE tipo IS NULL")}
+    reviewed = {}
+    for r in conn.execute("""
+        SELECT a.material, a.marca, a.modelo, r.asset_id, r.user_id, r.metodologia
+        FROM assets a JOIN reviews r ON r.asset_id = a.id
+        WHERE a.tipo IS NULL
+          AND a.material IS NOT NULL AND a.marca IS NOT NULL AND a.modelo IS NOT NULL
+        ORDER BY r.updated_at
+    """):
+        reviewed[(r['material'], r['marca'], r['modelo'])] = {
+            'asset_id': r['asset_id'], 'user_id': r['user_id'],
+            'metodologia': r['metodologia'] or 'M1',
+        }
+    pending_user = {}
+    for r in conn.execute("""
+        SELECT a.material, a.marca, a.modelo, asg.user_id
+        FROM assets a
+        JOIN assignments asg ON asg.asset_id = a.id
+        LEFT JOIN reviews r ON r.asset_id = a.id
+        WHERE a.tipo IS NULL AND r.id IS NULL
+          AND a.material IS NOT NULL AND a.marca IS NOT NULL AND a.modelo IS NOT NULL
+    """):
+        pending_user.setdefault((r['material'], r['marca'], r['modelo']), r['user_id'])
+    return {'nrps': nrps, 'reviewed': reviewed, 'pending_user': pending_user}
+
+
+def get_sigmas_context():
+    conn = get_db()
+    try:
+        return _sigmas_context(conn)
+    finally:
+        conn.close()
+
+
+def insert_sigmas_assets(planilha, itens, admin_id, descricao_log):
+    """Grava os bens classificados por sigmas_import.classificar() numa única transação.
+
+    Cada item: {'bem': {...}, 'acao': 'copiar_avaliacao'|'atribuir'|'livre',
+    'origem_asset_id': int|None, 'user_id': int|None}. NRPs que já existirem no
+    momento da gravação são ignorados. Retorna contagens por ação efetivamente feita."""
+    now = datetime.utcnow().isoformat()
+    conn = get_db()
+    try:
+        existentes = {r[0] for r in conn.execute("SELECT nrp FROM assets WHERE tipo IS NULL")}
+        valid_users = {r[0] for r in conn.execute("SELECT id FROM users")}
+        row_index = conn.execute(
+            "SELECT COALESCE(MAX(row_index), 0) FROM assets WHERE planilha = ?", (planilha,)
+        ).fetchone()[0]
+        counts = {'inseridos': 0, 'copiar_avaliacao': 0, 'atribuir': 0, 'livre': 0,
+                  'ja_existentes': 0}
+        for item in itens:
+            b = item['bem']
+            nrp = str(b['cod_nrp'])
+            if nrp in existentes:
+                counts['ja_existentes'] += 1
+                continue
+            existentes.add(nrp)
+            row_index += 1
+            cur = conn.execute("""
+                INSERT INTO assets
+                    (planilha, row_index, natureza_despesa, material, nrp, tipo,
+                     marca, modelo, data_tombamento, valor_contabil, valor_atual, fonte)
+                VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, 'sigmas')
+            """, (planilha, row_index, str(b['natureza_despesa']), b.get('material'), nrp,
+                  b.get('marca'), b.get('modelo'), b.get('data_tombamento'),
+                  b.get('valor_contabil')))
+            asset_id = cur.lastrowid
+            counts['inseridos'] += 1
+
+            acao = item['acao']
+            user_id = item.get('user_id') if item.get('user_id') in valid_users else None
+            if acao == 'copiar_avaliacao':
+                conn.execute("""
+                    INSERT OR IGNORE INTO reviews
+                        (asset_id, user_id, valor_mercado, screenshot_path, prices,
+                         screenshot_paths, observacao, metodologia, ipca_percentual,
+                         referencia_preco, origem, updated_at)
+                    SELECT ?, user_id, valor_mercado, screenshot_path, prices,
+                           screenshot_paths, observacao, metodologia, ipca_percentual,
+                           referencia_preco, origem, ?
+                    FROM reviews WHERE asset_id = ?
+                """, (asset_id, now, item['origem_asset_id']))
+            if acao in ('copiar_avaliacao', 'atribuir') and user_id:
+                conn.execute(
+                    "INSERT OR IGNORE INTO assignments (asset_id, user_id, assigned_at) "
+                    "VALUES (?, ?, ?)", (asset_id, user_id, now))
+            elif acao == 'atribuir':
+                acao = 'livre'  # servidor do grupo não existe mais
+            counts[acao] += 1
+
+        if counts['inseridos']:
+            conn.execute("""
+                INSERT INTO audit_log (action, asset_id, admin_id, target_user_id,
+                                       justificativa, created_at)
+                VALUES ('importar_sigmas', NULL, ?, NULL, ?, ?)
+            """, (admin_id, f"{descricao_log}: {counts['inseridos']} bem(ns) em '{planilha}'",
+                  now))
+        conn.commit()
+        return counts
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()

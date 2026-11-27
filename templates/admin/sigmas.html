@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% block title %}Importar do SIGMAS{% endblock %}
+{% block container_class %}container-fluid py-3 px-4{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <h4 class="mb-0 fw-bold"><i class="bi bi-database-down me-2 text-primary"></i>Importar bens do SIGMAS</h4>
+</div>
+
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-body">
+    <p class="mb-2">
+      Escolha uma <b>Natureza de Despesa</b> para ver a prévia e importar os bens.
+      Só entram bens com situação <b>{{ situacao }}</b> tombados até a data de corte.
+      A importação <b>só acrescenta</b> bens novos: os que já estão no sistema não são alterados.
+    </p>
+    <p class="small text-muted mb-3">
+      <i class="bi bi-info-circle me-1"></i>
+      O SIGMAS não fornece as <b>agregações</b>; elas continuam vindo das planilhas em
+      <code>planilhas_excel/</code>. Fonte: API do SIGMAS em <code>{{ api_url }}</code>.
+    </p>
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-auto">
+        <label class="form-label small mb-1" for="tombamento_ate">Tombados até</label>
+        <input type="date" class="form-control form-control-sm" id="tombamento_ate"
+               name="tombamento_ate" value="{{ tombamento_ate.isoformat() }}" required>
+      </div>
+      <div class="col-auto">
+        <button class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-clockwise me-1"></i> Atualizar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if erro %}
+<div class="alert alert-danger"><i class="bi bi-exclamation-octagon me-1"></i>{{ erro }}</div>
+{% else %}
+<div class="card border-0 shadow-sm">
+  <div class="card-body">
+    <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>ND</th>
+          <th>No sistema como</th>
+          <th class="text-end" title="Bens {{ situacao }} tombados até {{ tombamento_ate.strftime('%d/%m/%Y') }}">No SIGMAS</th>
+          <th class="text-end" title="Bens principais já cadastrados no sistema">No sistema</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for n in naturezas %}
+        <tr>
+          <td class="font-monospace">{{ n.nd }}</td>
+          <td>
+            {% if n.planilha %}{{ n.planilha | planilha_curta }}
+            {% else %}<span class="text-muted">—</span>{% endif %}
+          </td>
+          <td class="text-end">{{ '{:,}'.format(n.total_sigmas).replace(',', '.') }}</td>
+          <td class="text-end">{{ '{:,}'.format(n.no_sistema).replace(',', '.') if n.no_sistema else '—' }}</td>
+          <td class="text-end">
+            <form method="post" action="{{ url_for('admin_sigmas_previa') }}" class="d-inline"
+                  onsubmit="const b=this.querySelector('button'); b.disabled=true; b.querySelector('.spinner-border').classList.remove('d-none');">
+              <input type="hidden" name="nd" value="{{ n.nd }}">
+              <input type="hidden" name="tombamento_ate" value="{{ tombamento_ate.isoformat() }}">
+              <button class="btn btn-outline-primary btn-sm">
+                <span class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
+                <i class="bi bi-eye me-1"></i>Prévia
+              </button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="text-muted text-center py-3">Nenhuma ND encontrada.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

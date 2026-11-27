@@ -101,8 +101,14 @@ def load_excel_files():
             continue
 
         conn = get_db()
+        # Bens principais já importados pela API do SIGMAS não são duplicados
+        sigmas_nrps = {r[0] for r in conn.execute(
+            "SELECT nrp FROM assets WHERE tipo IS NULL AND fonte = 'sigmas'")}
         count_file = 0
         for row_idx, row in rows:
+            if _normalize(row[COL_TIPO - 1]) is None \
+                    and _normalize(row[COL_NRP - 1]) in sigmas_nrps:
+                continue
             conn.execute("""
                 INSERT OR IGNORE INTO assets
                     (planilha, row_index, natureza_despesa, material, nrp, tipo,

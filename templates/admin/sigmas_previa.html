@@ -1,0 +1,131 @@
+{% extends 'base.html' %}
+{% block title %}Prévia — Importar do SIGMAS{% endblock %}
+{% block container_class %}container-fluid py-3 px-4{% endblock %}
+
+{% block content %}
+{% set STATUS_STYLE = {
+  'copiar_avaliacao': ('success',   'bi-check2-all'),
+  'm3_pendente':      ('warning',   'bi-graph-up-arrow'),
+  'atribuir':         ('info',      'bi-person-check'),
+  'livre':            ('secondary', 'bi-plus-circle'),
+} %}
+{% set LIMITE = 300 %}
+{% set n_novos = previa.novos | length %}
+{% set data_corte = previa.tombamento_ate.strftime('%d/%m/%Y') %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <h4 class="mb-0 fw-bold"><i class="bi bi-list-check me-2 text-primary"></i>Prévia — ND {{ previa.nd }}</h4>
+  <a href="{{ url_for('admin_sigmas', tombamento_ate=previa.tombamento_ate.isoformat()) }}"
+     class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Voltar</a>
+</div>
+
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-body">
+    <p class="mb-2">
+      <b>{{ previa.total_sigmas }}</b> bem(ns) {{ situacao }} tombados até {{ data_corte }} no SIGMAS:
+      <b>{{ previa.existentes }}</b> já no sistema (não serão alterados) e
+      <b>{{ n_novos }}</b> novo(s).
+    </p>
+    <div class="d-flex flex-wrap gap-2 mb-2">
+      {% for key, label in status_labels.items() %}
+        {% if previa.counts[key] %}
+        {% set st = STATUS_STYLE[key] %}
+        <span class="badge text-bg-{{ st[0] }} fs-6 fw-normal border">
+          <i class="bi {{ st[1] }} me-1"></i>{{ previa.counts[key] }} · {{ label }}
+        </span>
+        {% endif %}
+      {% endfor %}
+    </div>
+    {% if previa.sem_grupo_completo %}
+    <div class="small text-muted">{{ previa.sem_grupo_completo }} bem(ns) novo(s) sem material, marca ou modelo: serão avaliados individualmente.</div>
+    {% endif %}
+    {% if previa.fora_sigmas %}
+    <div class="alert alert-warning small py-2 mt-2 mb-0">
+      <i class="bi bi-exclamation-triangle me-1"></i>
+      {{ previa.fora_sigmas }} bem(ns) desta ND que já estão no sistema não aparecem nesta consulta
+      ao SIGMAS (por exemplo: baixados, cedidos ou com a ND alterada depois da importação).
+      Eles <b>não</b> são removidos.
+    </div>
+    {% endif %}
+
+    {% if n_novos %}
+    <hr>
+    <form method="post" action="{{ url_for('admin_sigmas_previa') }}" id="form-recalc">
+      <input type="hidden" name="nd" value="{{ previa.nd }}">
+      <input type="hidden" name="tombamento_ate" value="{{ previa.tombamento_ate.isoformat() }}">
+      <input type="hidden" name="aplicar_avaliacoes" value="{{ '0' if aplicar else '1' }}">
+    </form>
+    <form method="post" action="{{ url_for('admin_sigmas_importar') }}"
+          onsubmit="const b=this.querySelector('button[type=submit]'); b.disabled=true; b.querySelector('.spinner-border').classList.remove('d-none');">
+      <input type="hidden" name="nd" value="{{ previa.nd }}">
+      <input type="hidden" name="tombamento_ate" value="{{ previa.tombamento_ate.isoformat() }}">
+      <input type="hidden" name="aplicar_avaliacoes" value="{{ '1' if aplicar else '0' }}">
+
+      <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" id="chk-aplicar" {% if aplicar %}checked{% endif %}
+               onchange="document.getElementById('form-recalc').submit()">
+        <label class="form-check-label" for="chk-aplicar">
+          Aplicar aos bens novos a avaliação já feita no grupo de idênticos (M1/M2)
+        </label>
+        <div class="form-text">Desmarcado, eles ficam pendentes com o servidor que avaliou o grupo.
+          Grupos avaliados em M3 nunca são copiados, porque o valor depende do valor contábil e da data de cada bem.</div>
+      </div>
+
+      {% if previa.planilha_existente %}
+      <p class="small mb-3">Os bens entram no grupo <b>{{ previa.planilha_existente }}</b> (o mesmo das planilhas desta ND).</p>
+      {% else %}
+      <div class="mb-3" style="max-width: 36rem;">
+        <label class="form-label small mb-1" for="descricao">Descrição da ND (nome exibido no dashboard)</label>
+        <div class="input-group input-group-sm">
+          <span class="input-group-text">ND {{ previa.nd }} -</span>
+          <input type="text" class="form-control" id="descricao" name="descricao" maxlength="120"
+                 placeholder="ex.: MOBILIÁRIO EM GERAL">
+        </div>
+      </div>
+      {% endif %}
+
+      <button type="submit" class="btn btn-success">
+        <span class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
+        <i class="bi bi-database-down me-1"></i> Importar {{ n_novos }} bem(ns)
+      </button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if n_novos %}
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white fw-semibold border-0">
+    Bens novos{% if n_novos > LIMITE %} <span class="text-muted fw-normal small">(primeiros {{ LIMITE }} de {{ n_novos }})</span>{% endif %}
+  </div>
+  <div class="card-body pt-0">
+    <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle mb-0 small">
+      <thead class="table-light">
+        <tr>
+          <th>NRP</th><th>Material</th><th>Marca</th><th>Modelo</th>
+          <th>Tombamento</th><th class="text-end">Valor contábil</th><th>Destino</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for n in previa.novos[:LIMITE] %}
+        {% set st = STATUS_STYLE[n.status] %}
+        <tr>
+          <td class="font-monospace">{{ n.bem.cod_nrp }}</td>
+          <td>{{ n.bem.material | strip_codigo }}</td>
+          <td>{{ n.bem.marca or '—' }}</td>
+          <td>{{ n.bem.modelo or '—' }}</td>
+          <td>{{ n.bem.data_tombamento or '—' }}</td>
+          <td class="text-end text-nowrap">{{ n.bem.valor_contabil | brl }}</td>
+          <td>
+            <span class="badge text-bg-{{ st[0] }} fw-normal"><i class="bi {{ st[1] }}"></i></span>
+            {% if n.user_id %}{{ users.get(n.user_id, '—') }}{% else %}<span class="text-muted">sem distribuição</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

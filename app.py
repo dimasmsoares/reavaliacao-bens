@@ -19,6 +19,7 @@ from excel_exporter import export_all
 from pdf_report import generate_pdf_report, REFERENCIA_PRECO_LABELS
 from backup import run_backup
 import offline_package as offline
+import sigmas_import as sigmas
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SCREENSHOTS_DIR = os.path.join(BASE_DIR, 'screenshots')
@@ -190,6 +191,71 @@ def admin_backup():
         flash(f"Backup concluído com sucesso ({result['size_mb']:.1f} MB), salvo "
               f"localmente e na pasta de rede.", 'success')
     return redirect(url_for('admin_dashboard'))
+
+
+# ── Admin — Importação do SIGMAS ─────────────────────────────────────────────
+
+@app.route('/admin/sigmas')
+@admin_required
+def admin_sigmas():
+    tombamento_ate = sigmas.parse_data(request.args.get('tombamento_ate'))
+    naturezas, erro = [], None
+    try:
+        naturezas = sigmas.listar_naturezas(tombamento_ate)
+    except sigmas.SigmasError as e:
+        erro = str(e)
+    return render_template('admin/sigmas.html', naturezas=naturezas, erro=erro,
+                           tombamento_ate=tombamento_ate, api_url=sigmas.SIGMAS_API_URL,
+                           situacao=sigmas.SITUACAO)
+
+
+@app.route('/admin/sigmas/previa', methods=['POST'])
+@admin_required
+def admin_sigmas_previa():
+    nd = request.form.get('nd', '').strip()
+    if not nd.isdigit():
+        flash('Natureza de Despesa inválida.', 'danger')
+        return redirect(url_for('admin_sigmas'))
+    tombamento_ate = sigmas.parse_data(request.form.get('tombamento_ate'))
+    aplicar = request.form.get('aplicar_avaliacoes', '1') == '1'
+    try:
+        previa = sigmas.montar_previa(nd, tombamento_ate, aplicar)
+    except sigmas.SigmasError as e:
+        flash(str(e), 'danger')
+        return redirect(url_for('admin_sigmas', tombamento_ate=tombamento_ate.isoformat()))
+    return render_template('admin/sigmas_previa.html', previa=previa, aplicar=aplicar,
+                           status_labels=sigmas.STATUS_LABELS, situacao=sigmas.SITUACAO,
+                           users={u['id']: u['name'] for u in db.get_all_users()})
+
+
+@app.route('/admin/sigmas/importar', methods=['POST'])
+@admin_required
+def admin_sigmas_importar():
+    nd = request.form.get('nd', '').strip()
+    if not nd.isdigit():
+        flash('Natureza de Despesa inválida.', 'danger')
+        return redirect(url_for('admin_sigmas'))
+    tombamento_ate = sigmas.parse_data(request.form.get('tombamento_ate'))
+    aplicar = request.form.get('aplicar_avaliacoes') == '1'
+    try:
+        r = sigmas.importar(nd, tombamento_ate, request.form.get('descricao'),
+                            aplicar, session['user_id'])
+    except sigmas.SigmasError as e:
+        flash(str(e), 'danger')
+        return redirect(url_for('admin_sigmas', tombamento_ate=tombamento_ate.isoformat()))
+    if not r['inseridos']:
+        flash(f'ND {nd}: nenhum bem novo para importar.', 'info')
+    else:
+        detalhes = []
+        if r['copiar_avaliacao']:
+            detalhes.append(f"{r['copiar_avaliacao']} já avaliado(s) pelo grupo")
+        if r['atribuir']:
+            detalhes.append(f"{r['atribuir']} atribuído(s) ao servidor do grupo")
+        if r['livre']:
+            detalhes.append(f"{r['livre']} sem distribuição")
+        flash(f"ND {nd}: {r['inseridos']} bem(ns) importado(s) em “{r['planilha']}” ("
+              + '; '.join(detalhes) + ').', 'success')
+    return redirect(url_for('admin_sigmas', tombamento_ate=tombamento_ate.isoformat()))
 
 
 # ── Admin — Servidores ───────────────────────────────────────────────────────
