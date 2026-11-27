@@ -3,9 +3,8 @@
 {% block container_class %}container-fluid py-3 px-4{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-  <h4 class="mb-0 fw-bold"><i class="bi bi-database-down me-2 text-primary"></i>Importar bens do SIGMAS</h4>
-</div>
+{% set aba = 'sigmas' %}
+{% include 'admin/_importar_tabs.html' %}
 
 <div class="card border-0 shadow-sm mb-3">
   <div class="card-body">
@@ -16,8 +15,9 @@
     </p>
     <p class="small text-muted mb-3">
       <i class="bi bi-info-circle me-1"></i>
-      O SIGMAS não fornece as <b>agregações</b>; elas continuam vindo das planilhas em
-      <code>planilhas_excel/</code>. Fonte: API do SIGMAS em <code>{{ api_url }}</code>.
+      O SIGMAS não fornece as <b>agregações</b>; para trazê-las, importe também a planilha da ND
+      na aba <a href="{{ url_for('admin_importar') }}">Planilhas Excel</a>.
+      Fonte: API do SIGMAS em <code>{{ api_url }}</code>.
     </p>
     <form method="get" class="row g-2 align-items-end">
       <div class="col-auto">

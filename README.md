@@ -41,7 +41,8 @@ python app.py
 Na primeira execução, o sistema automaticamente:
 - Cria o banco de dados (`reavaliacao.db`)
 - Cria o usuário administrador padrão
-- Importa todos os bens das planilhas Excel para o banco
+
+Os bens **não** são importados automaticamente: o administrador escolhe a origem na tela **Importar** (veja abaixo). Para voltar a importar as planilhas na inicialização, defina a variável de ambiente `AUTO_IMPORT_PLANILHAS=1`.
 
 O servidor estará disponível em **http://localhost:5000**
 
@@ -58,13 +59,17 @@ O servidor estará disponível em **http://localhost:5000**
 
 Acesse **Servidores** no menu superior e crie um login para cada servidor que participará do processo.
 
-#### Importar bens do SIGMAS (opcional)
+#### Importar os Bens
 
-Além das planilhas, os bens principais podem ser importados direto do SIGMAS em **Importar SIGMAS** no menu superior. É preciso que a API do SIGMAS (projeto `api_sigmas`) esteja em execução; o endereço padrão é `http://127.0.0.1:8000` e pode ser trocado pela variável de ambiente `SIGMAS_API_URL`.
+Acesse **Importar** no menu superior. Há duas abas, que podem ser usadas juntas:
+
+**Planilhas Excel** — lista os arquivos de `planilhas_excel/` com a situação de cada um. Importe uma planilha com **Importar** ou todas as pendentes de uma vez. Cada planilha é importada uma única vez; bens principais cujo NRP já está no sistema (por exemplo, vindos do SIGMAS) não são duplicados, então a planilha traz só os que faltam e as **agregações**.
+
+**SIGMAS** — importa os bens principais direto do SIGMAS. É preciso que a API do SIGMAS (projeto `api_sigmas`) esteja em execução; o endereço padrão é `http://127.0.0.1:8000` e pode ser trocado pela variável de ambiente `SIGMAS_API_URL`.
 
 1. Informe a data de corte ("Tombados até", padrão 31/12/2022). A tela lista as Naturezas de Despesa com a quantidade de bens **REGULARES** no SIGMAS e no sistema.
 2. Clique em **Prévia** na ND desejada: o sistema mostra quantos bens já estão cadastrados (não são alterados), quantos são novos e o destino de cada um.
-3. Clique em **Importar**. Bens novos de uma ND que já existe entram no mesmo grupo do dashboard (mesmo nome da planilha); para uma ND nova, informe a descrição.
+3. Clique em **Importar**. Bens novos de uma ND que já existe entram no mesmo grupo do dashboard (mesmo nome da planilha); para uma ND nova, informe a descrição (já vem preenchida com a da planilha da ND, se houver; mantendo-a, importar depois a planilha para trazer as agregações cai no mesmo grupo).
 
 Bens novos idênticos (mesmo material+marca+modelo) a um grupo que já existe seguem as regras do sistema:
 - grupo já avaliado em M1/M2: recebem a mesma avaliação e vão para o mesmo servidor (pode ser desligado na prévia);
@@ -72,7 +77,7 @@ Bens novos idênticos (mesmo material+marca+modelo) a um grupo que já existe se
 - grupo pendente já distribuído: vão para o mesmo servidor;
 - demais: ficam sem distribuição.
 
-> O SIGMAS não fornece as **agregações**; elas continuam vindo das planilhas. O "Valor Atual" (depreciado) também não está disponível na API e fica em branco nos bens importados. Cada importação é registrada no `audit_log`.
+> O SIGMAS não fornece as **agregações**; para trazê-las, importe também a planilha da ND na aba Planilhas Excel. O "Valor Atual" (depreciado) também não está disponível na API e fica em branco nos bens importados. Cada importação é registrada no `audit_log`.
 
 #### 2. Distribuir os Bens
 
@@ -237,6 +242,8 @@ reavaliacao_bens/
 │   │   ├── usuarios.html
 │   │   ├── editar_usuario.html
 │   │   ├── distribuir.html
+│   │   ├── _importar_tabs.html # Abas da tela Importar
+│   │   ├── importar_planilhas.html # Importar: aba Planilhas Excel
 │   │   ├── sigmas.html         # Importar do SIGMAS: lista de NDs
 │   │   ├── sigmas_previa.html  # Importar do SIGMAS: prévia da ND
 │   │   └── usuario_bens.html   # Bens de um servidor (admin)

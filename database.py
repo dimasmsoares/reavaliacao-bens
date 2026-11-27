@@ -914,6 +914,18 @@ def is_offline_checkout(asset_id, user_id):
     return row is not None
 
 
+def log_admin_action(action, admin_id, justificativa):
+    """Registra no audit_log uma ação administrativa que não é sobre um bem específico."""
+    conn = get_db()
+    conn.execute("""
+        INSERT INTO audit_log (action, asset_id, admin_id, target_user_id,
+                               justificativa, created_at)
+        VALUES (?, NULL, ?, NULL, ?, ?)
+    """, (action, admin_id, justificativa, datetime.utcnow().isoformat()))
+    conn.commit()
+    conn.close()
+
+
 # ── Importação do SIGMAS ───────────────────────────────────────────────────
 # Só bens principais (tipo NULL) vêm do SIGMAS; agregações continuam nas planilhas.
 

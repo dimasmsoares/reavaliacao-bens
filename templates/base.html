@@ -30,9 +30,9 @@
            class="btn btn-outline-light btn-sm {% if request.endpoint == 'admin_distribuir' %}active{% endif %}">
           <i class="bi bi-distribute-vertical"></i> Distribuir
         </a>
-        <a href="{{ url_for('admin_sigmas') }}"
-           class="btn btn-outline-light btn-sm {% if request.endpoint and request.endpoint.startswith('admin_sigmas') %}active{% endif %}">
-          <i class="bi bi-database-down"></i> Importar SIGMAS
+        <a href="{{ url_for('admin_importar') }}"
+           class="btn btn-outline-light btn-sm {% if request.endpoint and request.endpoint.startswith(('admin_importar', 'admin_sigmas')) %}active{% endif %}">
+          <i class="bi bi-database-down"></i> Importar
         </a>
       {% else %}
         <span class="navbar-text text-white-50 small me-1">

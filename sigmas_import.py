@@ -21,6 +21,7 @@ from datetime import date
 import requests
 
 import database as db
+import excel_loader
 
 SIGMAS_API_URL = os.environ.get('SIGMAS_API_URL', 'http://127.0.0.1:8000').rstrip('/')
 TOMBAMENTO_ATE_PADRAO = date(2022, 12, 31)
@@ -132,12 +133,29 @@ def classificar(bens, ctx, aplicar_avaliacoes=True):
     return existentes, novos
 
 
+def _limpa(texto):
+    return ' '.join((texto or '').split()).upper()
+
+
+def descricao_sugerida(nd):
+    """Descrição da ND tirada do nome da planilha correspondente em planilhas_excel/."""
+    arquivo = excel_loader.planilha_for_nd(nd)
+    return _limpa(arquivo.split(' - ', 1)[1]) if arquivo and ' - ' in arquivo else ''
+
+
 def nome_planilha(nd, descricao):
-    """Planilha (agrupamento no dashboard) que receberá os bens da ND."""
+    """Planilha (agrupamento no dashboard) que receberá os bens da ND.
+
+    Usa a que já agrupa a ND no sistema; senão, monta 'ND <nd> - <descrição>'. Se a
+    descrição for a da planilha Excel da ND, usa o nome exato do arquivo, para que
+    uma importação posterior da planilha (agregações) caia no mesmo agrupamento."""
     existente = db.get_planilha_for_nd(nd)
     if existente:
         return existente
-    descricao = ' '.join((descricao or '').split()).upper()
+    descricao = _limpa(descricao)
+    arquivo = excel_loader.planilha_for_nd(nd)
+    if arquivo and descricao and descricao == descricao_sugerida(nd):
+        return arquivo
     return f'ND {nd} - {descricao}' if descricao else f'ND {nd}'
 
 
@@ -161,6 +179,7 @@ def montar_previa(nd, tombamento_ate, aplicar_avaliacoes=True):
                                               n['bem'].get('modelo')))),
         'fora_sigmas': fora_sigmas,
         'planilha_existente': db.get_planilha_for_nd(nd),
+        'descricao_sugerida': descricao_sugerida(nd),
     }
 
 

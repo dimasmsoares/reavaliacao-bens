@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% block title %}Importar planilhas{% endblock %}
+{% block container_class %}container-fluid py-3 px-4{% endblock %}
+
+{% block content %}
+{% set aba = 'planilhas' %}
+{% include 'admin/_importar_tabs.html' %}
+
+{% set pendentes = planilhas | selectattr('importados', 'equalto', 0) | list %}
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-body">
+    <p class="mb-2">
+      Importa os bens das planilhas em <code>planilhas_excel/</code> (bens principais e
+      <b>agregações</b>). Cada planilha é importada uma única vez. Os arquivos originais
+      nunca são alterados.
+    </p>
+    <p class="small text-muted mb-3">
+      <i class="bi bi-info-circle me-1"></i>
+      Bens principais cujo NRP já está no sistema (por exemplo, importados do SIGMAS) não são
+      duplicados; da planilha entram só os que faltam e as agregações.
+    </p>
+    <form method="post" action="{{ url_for('admin_importar_planilhas') }}"
+          onsubmit="if (!confirm('Importar todas as planilhas ainda não importadas?')) return false; const b=this.querySelector('button'); b.disabled=true; b.querySelector('.spinner-border').classList.remove('d-none');">
+      <button class="btn btn-success btn-sm" {% if not pendentes %}disabled{% endif %}>
+        <span class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
+        <i class="bi bi-file-earmark-arrow-down me-1"></i> Importar todas as pendentes ({{ pendentes | length }})
+      </button>
+    </form>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="card-body">
+    <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Planilha</th>
+          <th class="text-end">Tamanho</th>
+          <th>Situação</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in planilhas %}
+        <tr>
+          <td title="{{ p.arquivo }}">
+            <div class="lh-sm">{{ p.planilha | planilha_curta }}</div>
+            {% if ' - ' in p.planilha %}<small class="text-muted">{{ p.planilha.split(' - ', 1)[0] }}</small>{% endif %}
+          </td>
+          <td class="text-end text-nowrap small text-muted">{{ p.tamanho_kb }} KB</td>
+          <td>
+            {% if p.importados %}
+              <span class="badge text-bg-success fw-normal"><i class="bi bi-check2 me-1"></i>Importada</span>
+              <span class="small text-muted">{{ p.importados }} bem(ns){% if p.agregacoes %}, {{ p.agregacoes }} agregação(ões){% endif %}</span>
+            {% else %}
+              <span class="badge text-bg-secondary fw-normal">Não importada</span>
+            {% endif %}
+            {% if p.do_sigmas %}
+              <span class="small text-muted d-block">+ {{ p.do_sigmas }} bem(ns) do SIGMAS no mesmo grupo</span>
+            {% endif %}
+          </td>
+          <td class="text-end">
+            {% if not p.importados %}
+            <form method="post" action="{{ url_for('admin_importar_planilha') }}" class="d-inline"
+                  onsubmit="const b=this.querySelector('button'); b.disabled=true; b.querySelector('.spinner-border').classList.remove('d-none');">
+              <input type="hidden" name="arquivo" value="{{ p.arquivo }}">
+              <button class="btn btn-outline-success btn-sm">
+                <span class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
+                <i class="bi bi-file-earmark-arrow-down me-1"></i>Importar
+              </button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4" class="text-muted text-center py-3">Nenhuma planilha em <code>planilhas_excel/</code>.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

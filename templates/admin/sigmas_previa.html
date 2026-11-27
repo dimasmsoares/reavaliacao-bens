@@ -71,15 +71,18 @@
       </div>
 
       {% if previa.planilha_existente %}
-      <p class="small mb-3">Os bens entram no grupo <b>{{ previa.planilha_existente }}</b> (o mesmo das planilhas desta ND).</p>
+      <p class="small mb-3">Os bens entram no grupo <b>{{ previa.planilha_existente }}</b>, que já reúne esta ND no sistema.</p>
       {% else %}
       <div class="mb-3" style="max-width: 36rem;">
         <label class="form-label small mb-1" for="descricao">Descrição da ND (nome exibido no dashboard)</label>
         <div class="input-group input-group-sm">
           <span class="input-group-text">ND {{ previa.nd }} -</span>
           <input type="text" class="form-control" id="descricao" name="descricao" maxlength="120"
-                 placeholder="ex.: MOBILIÁRIO EM GERAL">
+                 value="{{ previa.descricao_sugerida }}" placeholder="ex.: MOBILIÁRIO EM GERAL">
         </div>
+        {% if previa.descricao_sugerida %}
+        <div class="form-text">Sugerida pela planilha desta ND. Mantendo-a, uma importação posterior da planilha (para trazer as agregações) cai no mesmo grupo do dashboard.</div>
+        {% endif %}
       </div>
       {% endif %}
 

@@ -1,0 +1,16 @@
+{# Abas da tela "Importar". Uso: {% set aba = 'planilhas' | 'sigmas' %}{% include 'admin/_importar_tabs.html' %} #}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <h4 class="mb-0 fw-bold"><i class="bi bi-database-down me-2 text-primary"></i>Importar bens</h4>
+</div>
+<ul class="nav nav-tabs mb-3">
+  <li class="nav-item">
+    <a class="nav-link {% if aba == 'planilhas' %}active{% endif %}" href="{{ url_for('admin_importar') }}">
+      <i class="bi bi-file-earmark-excel me-1"></i> Planilhas Excel
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if aba == 'sigmas' %}active{% endif %}" href="{{ url_for('admin_sigmas') }}">
+      <i class="bi bi-hdd-network me-1"></i> SIGMAS
+    </a>
+  </li>
+</ul>

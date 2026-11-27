@@ -14,7 +14,7 @@ import urllib3
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 import database as db
-from excel_loader import load_excel_files
+import excel_loader
 from excel_exporter import export_all
 from pdf_report import generate_pdf_report, REFERENCIA_PRECO_LABELS
 from backup import run_backup
@@ -191,6 +191,60 @@ def admin_backup():
         flash(f"Backup concluído com sucesso ({result['size_mb']:.1f} MB), salvo "
               f"localmente e na pasta de rede.", 'success')
     return redirect(url_for('admin_dashboard'))
+
+
+# ── Admin — Importação de planilhas ──────────────────────────────────────────
+
+@app.route('/admin/importar')
+@admin_required
+def admin_importar():
+    return render_template('admin/importar_planilhas.html',
+                           planilhas=excel_loader.planilhas_status())
+
+
+def _flash_planilha_result(fname, r):
+    nome = planilha_curta_filter(os.path.splitext(fname)[0])
+    if r['status'] == 'ok':
+        extra = (f" ({r['ignorados']} bem(ns) principal(is) já cadastrado(s) ignorado(s))"
+                 if r['ignorados'] else '')
+        flash(f"{nome}: {r['inseridos']} bem(ns) importado(s){extra}.", 'success')
+    elif r['status'] == 'ja_importada':
+        flash(f'{nome}: planilha já importada.', 'info')
+    elif r['status'] == 'sem_dados':
+        flash(f'{nome}: planilha sem bens.', 'warning')
+    else:
+        flash(f"{nome}: erro ao ler a planilha ({r.get('erro')}).", 'danger')
+
+
+@app.route('/admin/importar/planilha', methods=['POST'])
+@admin_required
+def admin_importar_planilha():
+    fname = request.form.get('arquivo', '')
+    if fname not in excel_loader.list_planilha_files():
+        flash('Planilha não encontrada.', 'danger')
+        return redirect(url_for('admin_importar'))
+    r = excel_loader.load_excel_file(fname)
+    if r['status'] == 'ok' and r['inseridos']:
+        db.log_admin_action('importar_planilha', session['user_id'],
+                            f"{fname}: {r['inseridos']} bem(ns), {r['ignorados']} ignorado(s)")
+    _flash_planilha_result(fname, r)
+    return redirect(url_for('admin_importar'))
+
+
+@app.route('/admin/importar/planilhas', methods=['POST'])
+@admin_required
+def admin_importar_planilhas():
+    total, results = excel_loader.load_excel_files()
+    importadas = {f: r for f, r in results.items() if r['status'] == 'ok'}
+    for f, r in results.items():
+        if r['status'] != 'ja_importada':
+            _flash_planilha_result(f, r)
+    if importadas:
+        db.log_admin_action('importar_planilha', session['user_id'],
+                            f"{len(importadas)} planilha(s): {total} bem(ns)")
+    elif not any(r['status'] in ('erro', 'sem_dados') for r in results.values()):
+        flash('Todas as planilhas já estavam importadas.', 'info')
+    return redirect(url_for('admin_importar'))
 
 
 # ── Admin — Importação do SIGMAS ─────────────────────────────────────────────
@@ -853,7 +907,10 @@ if __name__ == '__main__':
         db.create_user('admin', generate_password_hash('admin123'), 'admin')
         print("Usuário admin criado com senha padrão: admin123")
         print("IMPORTANTE: altere a senha após o primeiro acesso.")
-    load_excel_files()
+    # A importação é feita pelo admin em "Importar" (planilhas ou SIGMAS). Para
+    # importar as planilhas automaticamente na inicialização: AUTO_IMPORT_PLANILHAS=1
+    if os.environ.get('AUTO_IMPORT_PLANILHAS') == '1':
+        excel_loader.load_excel_files()
     total = db.count_assets()
     print(f"Bens carregados no banco: {total}")
     print("Servidor iniciando em http://localhost:5000")
