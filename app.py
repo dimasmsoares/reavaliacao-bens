@@ -20,6 +20,7 @@ from pdf_report import generate_pdf_report, REFERENCIA_PRECO_LABELS
 from backup import run_backup
 import offline_package as offline
 import sigmas_import as sigmas
+import web_print
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SCREENSHOTS_DIR = os.path.join(BASE_DIR, 'screenshots')
@@ -881,6 +882,29 @@ def api_ipca():
         return jsonify({'acumulado': round((acumulado - 1) * 100, 4)})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/print-url', methods=['POST'])
+@login_required
+def api_print_url():
+    """Captura a página inteira do link informado, com marca d'água (link + data/hora).
+    Devolve a imagem como data URL; ela entra nos prints do formulário e só é gravada
+    quando o servidor salva a avaliação, como os prints colados."""
+    payload = request.get_json(silent=True) or {}
+    try:
+        jpeg, url_final, quando, faixa_px = web_print.capturar(payload.get('url', ''))
+    except web_print.PrintError as e:
+        return jsonify({'error': str(e)}), 400
+    except Exception as e:
+        app.logger.exception('Falha na captura de página')
+        return jsonify({'error': f'Falha inesperada na captura: {e}'}), 500
+    return jsonify({
+        'data_url': 'data:image/jpeg;base64,' + base64.b64encode(jpeg).decode('ascii'),
+        'url': url_final,
+        'capturado_em': quando.strftime('%d/%m/%Y %H:%M:%S'),
+        'tamanho_kb': len(jpeg) // 1024,
+        'faixa_px': faixa_px,
+    })
 
 
 @app.route('/screenshots/<path:filename>')

@@ -32,6 +32,11 @@ O processo de reavaliação exige que cada bem tenha seu **valor de mercado atua
 pip install -r requirements.txt
 ```
 
+A captura de página pelo link (tela de avaliação, botão "Capturar página") usa o
+Playwright com o **Microsoft Edge** já instalado no Windows — não é preciso rodar
+`playwright install`. Para usar o Chrome: `PRINT_URL_BROWSER=chrome`. Por segurança,
+só endereços públicos são capturados; `PRINT_URL_PERMITIR_REDE_INTERNA=1` libera a rede interna.
+
 ### 2. Iniciar o servidor
 
 ```bash

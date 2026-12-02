@@ -221,14 +221,20 @@
     ssGrid.innerHTML = screenshots.map(s => {
       const src = s.type === 'existing' ? `/screenshots/${s.path}` : s.dataUrl;
       return `<div class="position-relative" data-ss="${s.id}">
-        <img src="${src}" class="rounded border"
-             style="width:130px;height:95px;object-fit:cover;cursor:zoom-in"
-             onclick="window.open('${src}','_blank')" title="Clique para ampliar">
+        <img src="${src}" class="rounded border" data-open-ss="${s.id}"
+             style="width:130px;height:95px;object-fit:cover;object-position:top;cursor:zoom-in"
+             title="Clique para ampliar">
         <button type="button" class="btn btn-danger position-absolute top-0 end-0
                 d-flex align-items-center justify-content-center p-0 lh-1"
                 style="width:22px;height:22px;font-size:.75rem;border-radius:0 4px 0 4px"
                 data-rm-ss="${s.id}" aria-label="Remover print">
           <i class="bi bi-x"></i>
+        </button>
+        <button type="button" class="btn btn-light border position-absolute bottom-0 start-0
+                d-flex align-items-center justify-content-center p-0 lh-1"
+                style="width:24px;height:24px;font-size:.8rem;border-radius:0 4px 0 4px"
+                data-crop-ss="${s.id}" title="Recortar print" aria-label="Recortar print">
+          <i class="bi bi-crop"></i>
         </button>
       </div>`;
     }).join('');
@@ -248,6 +254,17 @@
   }
 
   ssGrid.addEventListener('click', function (e) {
+    const cropBtn = e.target.closest('[data-crop-ss]');
+    if (cropBtn) { abrirRecorte(parseInt(cropBtn.dataset.cropSs)); return; }
+    const img = e.target.closest('[data-open-ss]');
+    if (img) {
+      const s = screenshots.find(x => x.id === parseInt(img.dataset.openSs));
+      if (!s) return;
+      if (s.type === 'existing') { window.open(`/screenshots/${s.path}`, '_blank'); return; }
+      // Navegadores bloqueiam abrir "data:" em nova aba: converte para blob
+      fetch(s.dataUrl).then(r => r.blob()).then(b => window.open(URL.createObjectURL(b), '_blank'));
+      return;
+    }
     const btn = e.target.closest('[data-rm-ss]');
     if (!btn) return;
     screenshots = screenshots.filter(s => s.id !== parseInt(btn.dataset.rmSs));
@@ -284,6 +301,217 @@
   dropZone.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', function () { compressAndAdd(this.files[0]); this.value = ''; });
 
+  // ── Recorte de print ────────────────────────────────────────────────────
+  // Seleção em pixels da imagem original. Em prints capturados pelo link, a faixa
+  // do topo (link + data/hora) fica fora da área selecionável e é recolocada
+  // acima do recorte, para não se perder a comprovação.
+  const cropModalEl = document.getElementById('modal-crop');
+  const cropScroll  = document.getElementById('crop-scroll');
+  const cropStage   = document.getElementById('crop-stage');
+  const cropImg     = document.getElementById('crop-img');
+  const cropSelEl   = document.getElementById('crop-sel');
+  const cropHdrMask = document.getElementById('crop-header-mask');
+  const cropHdrHint = document.getElementById('crop-header-hint');
+  const cropInfo    = document.getElementById('crop-info');
+  const btnCropOk   = document.getElementById('btn-crop-apply');
+  const CROP_MIN    = 20;   // px da imagem original
+  let crop = null;          // {ss, natW, natH, minY, scale, sel:{x,y,w,h}, drag}
+
+  function cropScale() { return cropImg.getBoundingClientRect().width / crop.natW; }
+
+  function renderCropSel() {
+    const s = crop.sel, k = cropScale();
+    const ok = s && s.w >= CROP_MIN && s.h >= CROP_MIN;
+    cropSelEl.classList.toggle('d-none', !s);
+    if (s) {
+      Object.assign(cropSelEl.style, {
+        left: s.x * k + 'px', top: s.y * k + 'px', width: s.w * k + 'px', height: s.h * k + 'px',
+      });
+    }
+    btnCropOk.disabled = !ok;
+    cropInfo.textContent = s ? `${Math.round(s.w)} × ${Math.round(s.h)} px` : '';
+  }
+
+  let cropPendente = null;
+
+  function abrirRecorte(id) {
+    const s = screenshots.find(x => x.id === id);
+    if (!s || !cropModalEl) return;
+    // A imagem só é carregada com a janela visível (antes disso ela não tem largura)
+    cropPendente = s;
+    bootstrap.Modal.getOrCreateInstance(cropModalEl).show();
+  }
+
+  function carregarRecorte(s) {
+    cropImg.onload = function () {
+      const natW = cropImg.naturalWidth, natH = cropImg.naturalHeight;
+      const faixa = Math.min(s.faixa || 0, natH - CROP_MIN);
+      const largura = Math.min(natW, cropScroll.clientWidth - 16);
+      cropImg.style.width = largura + 'px';
+      crop = { ss: s, natW, natH, minY: faixa, sel: null, drag: null };
+      cropHdrMask.style.height = faixa * (largura / natW) + 'px';
+      cropHdrMask.classList.toggle('d-none', !faixa);
+      cropHdrHint.classList.toggle('d-none', !faixa);
+      renderCropSel();
+      cropScroll.scrollTop = 0;
+    };
+    cropImg.src = s.type === 'existing' ? `/screenshots/${s.path}` : s.dataUrl;
+  }
+
+  function cropPoint(e) {
+    const r = cropImg.getBoundingClientRect(), k = r.width / crop.natW;
+    return {
+      x: Math.max(0, Math.min(crop.natW, (e.clientX - r.left) / k)),
+      y: Math.max(crop.minY, Math.min(crop.natH, (e.clientY - r.top) / k)),
+    };
+  }
+
+  if (cropStage) {
+    cropStage.addEventListener('pointerdown', function (e) {
+      if (!crop || e.button !== 0) return;
+      e.preventDefault();
+      const p = cropPoint(e);
+      const handle = e.target.closest('[data-h]');
+      const s = crop.sel;
+      if (handle && s) {
+        // Canto oposto fica fixo
+        const h = handle.dataset.h;
+        crop.drag = { mode: 'new', ax: h.includes('w') ? s.x + s.w : s.x,
+                                   ay: h.includes('n') ? s.y + s.h : s.y };
+      } else if (s && e.target.closest('#crop-sel')) {
+        crop.drag = { mode: 'move', dx: p.x - s.x, dy: p.y - s.y };
+      } else {
+        crop.drag = { mode: 'new', ax: p.x, ay: p.y };
+        crop.sel = { x: p.x, y: p.y, w: 0, h: 0 };
+      }
+      cropStage.setPointerCapture(e.pointerId);
+      renderCropSel();
+    });
+
+    cropStage.addEventListener('pointermove', function (e) {
+      if (!crop || !crop.drag) return;
+      // Rolagem automática perto das bordas (prints de página inteira são altos)
+      const sr = cropScroll.getBoundingClientRect();
+      if (e.clientY > sr.bottom - 40) cropScroll.scrollTop += 20;
+      else if (e.clientY < sr.top + 40) cropScroll.scrollTop -= 20;
+      const p = cropPoint(e), d = crop.drag;
+      if (d.mode === 'move') {
+        const s = crop.sel;
+        s.x = Math.max(0, Math.min(crop.natW - s.w, p.x - d.dx));
+        s.y = Math.max(crop.minY, Math.min(crop.natH - s.h, p.y - d.dy));
+      } else {
+        crop.sel = { x: Math.min(d.ax, p.x), y: Math.min(d.ay, p.y),
+                     w: Math.abs(p.x - d.ax), h: Math.abs(p.y - d.ay) };
+      }
+      renderCropSel();
+    });
+
+    const fimArraste = function () {
+      if (!crop || !crop.drag) return;
+      crop.drag = null;
+      if (crop.sel && (crop.sel.w < CROP_MIN || crop.sel.h < CROP_MIN)) crop.sel = null;
+      renderCropSel();
+    };
+    cropStage.addEventListener('pointerup', fimArraste);
+    cropStage.addEventListener('pointercancel', fimArraste);
+    window.addEventListener('resize', function () { if (crop) renderCropSel(); });
+
+    btnCropOk.addEventListener('click', function () {
+      if (!crop || !crop.sel) return;
+      const s = crop.sel;
+      const sx = Math.round(s.x), sy = Math.round(s.y);
+      const sw = Math.round(s.w), sh = Math.round(s.h);
+      const faixa = crop.minY;
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      if (faixa > 0) {
+        // Faixa original (largura total) + recorte centralizado abaixo dela
+        canvas.width = crop.natW;
+        canvas.height = faixa + sh;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(cropImg, 0, 0, crop.natW, faixa, 0, 0, crop.natW, faixa);
+        ctx.drawImage(cropImg, sx, sy, sw, sh, Math.round((crop.natW - sw) / 2), faixa, sw, sh);
+      } else {
+        canvas.width = sw;
+        canvas.height = sh;
+        ctx.drawImage(cropImg, sx, sy, sw, sh, 0, 0, sw, sh);
+      }
+      // O print recortado substitui o original na mesma posição
+      const ss = crop.ss;
+      ss.type = 'new';
+      ss.dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      ss.faixa = faixa;
+      delete ss.path;
+      renderScreenshots();
+      bootstrap.Modal.getOrCreateInstance(cropModalEl).hide();
+    });
+
+    cropModalEl.addEventListener('shown.bs.modal', function () {
+      if (cropPendente) { carregarRecorte(cropPendente); cropPendente = null; }
+    });
+    cropModalEl.addEventListener('hidden.bs.modal', function () {
+      crop = null;
+      cropSelEl.classList.add('d-none');
+      cropImg.removeAttribute('src');
+    });
+  }
+
+  // ── Captura de página pelo link ─────────────────────────────────────────
+  const printUrlInput  = document.getElementById('print-url-input');
+  const btnPrintUrl    = document.getElementById('btn-print-url');
+  const printUrlStatus = document.getElementById('print-url-status');
+  let capturando = false;
+
+  function setPrintStatus(html, cls) {
+    if (!printUrlStatus) return;
+    printUrlStatus.className = 'form-text ' + (cls || '');
+    printUrlStatus.innerHTML = html;
+  }
+
+  async function capturarPagina() {
+    const url = printUrlInput.value.trim();
+    if (!url || capturando) return;
+    capturando = true;
+    btnPrintUrl.disabled = true;
+    printUrlInput.readOnly = true;
+    btnPrintUrl.querySelector('.spinner-border').classList.remove('d-none');
+    setPrintStatus('<i class="bi bi-hourglass-split me-1"></i>Abrindo a página e capturando… (pode levar até 1 minuto)', 'text-muted');
+    try {
+      const resp = await fetch('/api/print-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: url }),
+      });
+      let data = {};
+      try { data = await resp.json(); } catch (_) { /* resposta não-JSON */ }
+      if (!resp.ok || !data.data_url) {
+        throw new Error(data.error || `Erro ${resp.status} na captura.`);
+      }
+      screenshots.push({ id: ++ssIdx, type: 'new', dataUrl: data.data_url, faixa: data.faixa_px || 0 });
+      renderScreenshots();
+      printUrlInput.value = '';
+      setPrintStatus(`<i class="bi bi-check-circle me-1"></i>Página capturada em ${data.capturado_em} (${data.tamanho_kb} KB). Confira o print antes de salvar.`, 'text-success');
+    } catch (err) {
+      const msg = document.createElement('span');
+      msg.textContent = err.message;
+      setPrintStatus('<i class="bi bi-exclamation-triangle me-1"></i>', 'text-danger');
+      printUrlStatus.appendChild(msg);
+    } finally {
+      capturando = false;
+      btnPrintUrl.disabled = false;
+      printUrlInput.readOnly = false;
+      btnPrintUrl.querySelector('.spinner-border').classList.add('d-none');
+    }
+  }
+
+  if (btnPrintUrl && printUrlInput) {
+    btnPrintUrl.addEventListener('click', capturarPagina);
+    printUrlInput.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); capturarPagina(); }
+    });
+  }
+
   document.addEventListener('paste', function (e) {
     for (const item of (e.clipboardData ? e.clipboardData.items : [])) {
       if (item.type.startsWith('image/')) { compressAndAdd(item.getAsFile()); break; }
@@ -299,6 +527,11 @@
 
   // ── Validação no submit ──────────────────────────────────────────────────
   form.addEventListener('submit', function (e) {
+    if (capturando) {
+      e.preventDefault();
+      setPrintStatus('<i class="bi bi-hourglass-split me-1"></i>Aguarde o fim da captura da página antes de salvar.', 'text-warning');
+      return;
+    }
     if (currentMetodologia !== 'M3') {
       if (prices.length === 0) {
         e.preventDefault();

@@ -276,6 +276,17 @@
             <p class="mb-0 mt-1 text-muted small">Adicionar print</p>
             <input type="file" id="file-input" accept="image/*" class="d-none">
           </div>
+          <div class="input-group input-group-sm mt-2">
+            <span class="input-group-text"><i class="bi bi-link-45deg"></i></span>
+            <input type="text" inputmode="url" id="print-url-input" class="form-control"
+                   placeholder="Ou cole o link do anúncio para capturar a página" autocomplete="off">
+            <button type="button" class="btn btn-outline-primary" id="btn-print-url"
+                    title="Tira um print da página inteira, com o link e a data/hora como marca d'água">
+              <span class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
+              <i class="bi bi-camera me-1"></i>Capturar página
+            </button>
+          </div>
+          <div id="print-url-status" class="form-text"></div>
         </div>
       </div>
 
@@ -393,6 +404,46 @@
 </div>
 {% endif %}
 
+{# Recorte de print #}
+<div class="modal fade" id="modal-crop" tabindex="-1">
+  <div class="modal-dialog modal-xl modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title"><i class="bi bi-crop me-1"></i>Recortar print</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body p-2 bg-body-secondary" id="crop-scroll" style="max-height:72vh;overflow:auto">
+        <div id="crop-stage" class="position-relative mx-auto user-select-none"
+             style="touch-action:none;overflow:hidden;cursor:crosshair;width:fit-content">
+          <img id="crop-img" alt="" draggable="false" class="d-block">
+          <div id="crop-header-mask" class="position-absolute top-0 start-0 w-100"
+               style="background:repeating-linear-gradient(45deg,rgba(13,110,253,.18) 0 8px,transparent 8px 16px);pointer-events:none"></div>
+          <div id="crop-sel" class="position-absolute d-none"
+               style="border:2px dashed #fff;outline:1px solid #0d6efd;box-shadow:0 0 0 9999px rgba(0,0,0,.55);cursor:move">
+            <span data-h="nw" class="crop-handle" style="left:-6px;top:-6px;cursor:nwse-resize"></span>
+            <span data-h="ne" class="crop-handle" style="right:-6px;top:-6px;cursor:nesw-resize"></span>
+            <span data-h="sw" class="crop-handle" style="left:-6px;bottom:-6px;cursor:nesw-resize"></span>
+            <span data-h="se" class="crop-handle" style="right:-6px;bottom:-6px;cursor:nwse-resize"></span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer py-2 justify-content-between">
+        <div class="small text-muted">
+          Arraste sobre a imagem para marcar a área; arraste a seleção para movê-la e os cantos para ajustá-la.
+          <span id="crop-header-hint" class="d-none"><br><i class="bi bi-shield-check text-primary me-1"></i>A faixa com o link e a data/hora é mantida no recorte.</span>
+          <span id="crop-info" class="ms-1 fw-semibold"></span>
+        </div>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancelar</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-crop-apply" disabled>
+            <i class="bi bi-check-lg me-1"></i>Aplicar recorte
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 {% endif %}
 {% endblock %}
 
@@ -407,7 +458,7 @@
     {{ (review.prices if review and review.prices else []) | tojson }},
     {{ (review.screenshot_paths if review and review.screenshot_paths else []) | tojson }},
     {{ review.valor_mercado | tojson if review else 'null' }},
-    {{ review.metodologia | tojson if review and review.metodologia else '"M1"' }},
+    {{ (review.metodologia if review and review.metodologia else 'M1') | tojson }},
     {{ review.ipca_percentual | tojson if review and review.ipca_percentual is not none else 'null' }}
   );
   {% endif %}
