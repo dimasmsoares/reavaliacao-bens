@@ -111,7 +111,7 @@ Para desfazer uma avaliação, clique no botão de desfazer e informe a justific
 Clique em **Exportar Excel** no Dashboard. O sistema gera cópias das planilhas originais em `output/` com:
 - Coluna 10 (VMB) preenchida com o valor de mercado
 - Coluna 19 (nova, "METODOLOGIA DE AVALIAÇÃO") com a metodologia utilizada (`M1`, `M2` ou `M3`)
-- Coluna 20 (nova, "REFERÊNCIA DO VALOR PESQUISADO") com a referência informada pelo servidor (ex.: "Novo e igual")
+- Coluna 20 (nova, "REFERÊNCIA DO VALOR PESQUISADO") com a referência informada pelo servidor (ex.: "Bem usado idêntico")
 
 > As demais colunas originais, inclusive a 11 (Estado de Conservação), são preservadas.
 

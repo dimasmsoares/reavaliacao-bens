@@ -23,10 +23,23 @@ METODOLOGIA_LABELS = {
 }
 
 REFERENCIA_PRECO_LABELS = {
-    'novo_igual':    'Novo e igual',
-    'novo_similar':  'Novo e similar',
-    'usado_igual':   'Usado e igual',
-    'usado_similar': 'Usado e similar',
+    'usado_identico':   'Bem usado idêntico',
+    'usado_similar':    'Bem usado com similar potencial de serviço',
+    'novo_equivalente': 'Bem novo equivalente',
+}
+
+# Chaves antigas (antes de 12/2026) → chaves atuais. Usado na migração do banco
+# e para aceitar pacotes offline gerados antes da mudança.
+REFERENCIA_PRECO_LEGADO = {
+    'usado_igual':  'usado_identico',
+    'novo_igual':   'novo_equivalente',
+    'novo_similar': 'novo_equivalente',
+}
+REFERENCIA_PRECO_LEGADO_LABELS = {
+    'Usado e igual':   'usado_identico',
+    'Usado e similar': 'usado_similar',
+    'Novo e igual':    'novo_equivalente',
+    'Novo e similar':  'novo_equivalente',
 }
 
 PAGE_MARGIN = 1.5 * cm

@@ -534,6 +534,14 @@ def avaliar_bem(asset_id):
 
             valor = vc * (1 + ipca_percentual / 100)
 
+        # Referência do valor pesquisado: obrigatória em M1/M2 (antes de gravar prints)
+        referencia_preco = request.form.get('referencia_preco', '').strip() or None
+        if metodologia == 'M3':
+            referencia_preco = None
+        elif referencia_preco not in REFERENCIA_PRECO_LABELS:
+            flash('Informe a referência do valor pesquisado.', 'danger')
+            return _render_avaliar(asset_id, asset)
+
         # Screenshots existentes a manter
         try:
             keep_paths = json.loads(request.form.get('existing_screenshots', '[]'))
@@ -557,9 +565,6 @@ def avaliar_bem(asset_id):
 
         all_paths = keep_paths + new_paths
         observacao = request.form.get('observacao', '').strip() or None
-        referencia_preco = request.form.get('referencia_preco', '').strip() or None
-        if metodologia == 'M3' or referencia_preco not in REFERENCIA_PRECO_LABELS:
-            referencia_preco = None
         db.save_review(asset_id, session['user_id'], valor,
                        screenshot_path=all_paths[0] if all_paths else None,
                        prices=prices,

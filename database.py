@@ -93,6 +93,13 @@ def init_db():
             conn.commit()
         except Exception:
             pass
+    # Referência do valor pesquisado: converte as chaves antigas para as atuais
+    for antiga, nova in (('usado_igual', 'usado_identico'),
+                         ('novo_igual', 'novo_equivalente'),
+                         ('novo_similar', 'novo_equivalente')):
+        conn.execute('UPDATE reviews SET referencia_preco = ? WHERE referencia_preco = ?',
+                     (nova, antiga))
+    conn.commit()
     # fonte do bem: NULL = planilha Excel; 'sigmas' = importado da API do SIGMAS
     try:
         conn.execute('ALTER TABLE assets ADD COLUMN fonte TEXT')

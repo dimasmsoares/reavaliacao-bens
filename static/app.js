@@ -290,6 +290,13 @@
     }
   });
 
+  form.querySelectorAll('input[name="referencia_preco"]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      const refInvalid = document.getElementById('referencia-invalid');
+      if (refInvalid) refInvalid.classList.add('d-none');
+    });
+  });
+
   // ── Validação no submit ──────────────────────────────────────────────────
   form.addEventListener('submit', function (e) {
     if (currentMetodologia !== 'M3') {
@@ -315,6 +322,13 @@
       return;
     }
     if (avgInput) avgInput.classList.remove('is-invalid');
+    if (currentMetodologia !== 'M3' && !form.querySelector('input[name="referencia_preco"]:checked')) {
+      e.preventDefault();
+      const refInvalid = document.getElementById('referencia-invalid');
+      if (refInvalid) refInvalid.classList.remove('d-none');
+      if (sectionReferencia) sectionReferencia.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     if (currentMetodologia !== 'M3' && screenshots.length === 0) {
       if (!confirm('Nenhum print de comprovante foi anexado.\nDeseja salvar assim mesmo?')) {
         e.preventDefault();

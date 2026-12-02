@@ -46,7 +46,7 @@ O banco `reavaliacao.db` e os screenshots são gerados automaticamente na raiz d
   - `observacao TEXT`
   - `metodologia TEXT DEFAULT "M1"` — `M1`, `M2` ou `M3`
   - `ipca_percentual REAL` — percentual IPCA acumulado (apenas M3)
-  - `referencia_preco TEXT` — referência do valor pesquisado (apenas M1/M2, opcional): `novo_igual`, `novo_similar`, `usado_igual`, `usado_similar`. Rótulos em `pdf_report.REFERENCIA_PRECO_LABELS` (exposto ao Jinja como global)
+  - `referencia_preco TEXT` — referência do valor pesquisado (**obrigatória** em M1/M2, NULL em M3): `usado_identico` (Bem usado idêntico), `usado_similar` (Bem usado com similar potencial de serviço), `novo_equivalente` (Bem novo equivalente). Rótulos em `pdf_report.REFERENCIA_PRECO_LABELS` (exposto ao Jinja como global). As chaves antigas (`usado_igual`, `novo_igual`, `novo_similar`) são convertidas em `init_db()` e aceitas na importação offline (`REFERENCIA_PRECO_LEGADO*`)
   - `origem TEXT` — `'offline'` quando veio de importação de pacote offline; NULL = tela de avaliação
   - `user_id INTEGER` — servidor que avaliou
   - `updated_at TEXT`

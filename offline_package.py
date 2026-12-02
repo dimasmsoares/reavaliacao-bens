@@ -27,7 +27,8 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from PIL import Image
 
 import database as db
-from pdf_report import REFERENCIA_PRECO_LABELS
+from pdf_report import (REFERENCIA_PRECO_LABELS, REFERENCIA_PRECO_LEGADO,
+                        REFERENCIA_PRECO_LEGADO_LABELS)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SCREENSHOTS_DIR = os.path.join(BASE_DIR, 'screenshots')
@@ -61,7 +62,7 @@ COLUMNS = [
     (f'preco{i}', f'Preço {i}', 12, True) for i in range(1, N_PRICES + 1)
 ] + [
     ('valor',       'Valor de mercado',     16, True),
-    ('referencia',  'Referência do valor',  18, True),
+    ('referencia',  'Referência do valor',  36, True),
     ('observacao',  'Observação',           30, True),
     ('vc',          'Valor contábil',       14, False),
     ('tombamento',  'Data de tombamento',   13, False),
@@ -97,7 +98,8 @@ Servidor: {user}   ·   Gerado em: {data}   ·   {n} grupo(s) pendente(s)
      calculada automaticamente; você pode digitar outro valor por cima.
    - M3: basta escolher "M3". O sistema busca o IPCA e calcula o valor na
      importação (precisa de valor contábil e data de tombamento).
-   - Referência do valor (opcional, M1/M2): novo/usado e igual/similar.
+   - Referência do valor (obrigatória em M1/M2): "Bem usado idêntico",
+     "Bem usado com similar potencial de serviço" ou "Bem novo equivalente".
    - Observação (opcional).
    Os links "Mercado Livre" e "Google Shopping" abrem a pesquisa do bem. A última
    coluna traz um pedido pronto para colar no Claude/ChatGPT/Gemini.
@@ -149,6 +151,9 @@ for _key, _label in REFERENCIA_PRECO_LABELS.items():
     REFERENCIA_BY_TEXT[_norm_label(_label)] = _key
     REFERENCIA_BY_TEXT[_norm_label(_key)] = _key
     REFERENCIA_BY_TEXT[_norm_label(_key.replace('_', ' '))] = _key
+# Pacotes gerados antes da mudança das opções (12/2026) ainda trazem os rótulos antigos
+for _texto, _key in {**REFERENCIA_PRECO_LEGADO, **REFERENCIA_PRECO_LEGADO_LABELS}.items():
+    REFERENCIA_BY_TEXT.setdefault(_norm_label(_texto), _key)
 
 
 def _parse_number(v):
@@ -624,12 +629,16 @@ def _parse_row(r, code, get, user_id, prints):
                 item['valor'] = media
         if not prints:
             warnings.append('Nenhum print anexado.')
-        if referencia_raw not in (None, ''):
+        if referencia_raw in (None, '') or not str(referencia_raw).strip():
+            errors.append('Informe a referência do valor ('
+                          + ', '.join(f'"{l}"' for l in REFERENCIA_PRECO_LABELS.values()) + ').')
+        else:
             ref = REFERENCIA_BY_TEXT.get(_norm_label(referencia_raw))
             if ref:
                 item['referencia'] = ref
             else:
-                warnings.append(f'Referência do valor "{referencia_raw}" não reconhecida; ignorada.')
+                errors.append(f'Referência do valor "{referencia_raw}" não reconhecida. Use '
+                              + ', '.join(f'"{l}"' for l in REFERENCIA_PRECO_LABELS.values()) + '.')
     elif met == 'M3':
         if not asset['valor_contabil']:
             errors.append('Bem sem valor contábil: não é possível aplicar M3.')
