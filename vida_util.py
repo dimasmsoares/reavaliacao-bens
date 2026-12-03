@@ -30,6 +30,19 @@ TABELA_ND_XLSX = os.path.join(BASE_DIR, 'Tabela ND.xlsx')
 FATOR_MAX = 10
 EC_PADRAO = 8          # Estado de Conservação usado quando a ND não tem outro valor
 
+# Nomes de ND que substituem o da "Tabela ND.xlsx"; os demais são só padronizados
+# em maiúsculas
+DESCRICOES_ND = {
+    '44905249': 'EQUIPAMENTO E MATERIAL SIGILOSO E RESERVADO',
+}
+
+
+def padronizar_descricao(nd, descricao):
+    """Nome da ND em maiúsculas (ou o definido em DESCRICOES_ND), sem espaços extras."""
+    if nd in DESCRICOES_ND:
+        return DESCRICOES_ND[nd]
+    return ' '.join(str(descricao or '').split()).upper()
+
 
 # ── Banco ───────────────────────────────────────────────────────────────────
 
@@ -52,6 +65,11 @@ def init_tables():
         conn.execute(f'ALTER TABLE nd_config ADD COLUMN ec INTEGER NOT NULL DEFAULT {EC_PADRAO}')
     except Exception:
         pass
+    # Padroniza os nomes já gravados (maiúsculas + DESCRICOES_ND)
+    for r in conn.execute('SELECT nd, descricao FROM nd_config').fetchall():
+        nova = padronizar_descricao(r['nd'], r['descricao'])
+        if nova != r['descricao']:
+            conn.execute('UPDATE nd_config SET descricao = ? WHERE nd = ?', (nova, r['nd']))
     conn.commit()
     vazia = conn.execute('SELECT COUNT(*) FROM nd_config').fetchone()[0] == 0
     conn.close()
@@ -95,7 +113,7 @@ def carregar_tabela_xlsx(caminho):
         nd = normalizar_nd(r[i_nd] if len(r) > i_nd else None)
         if not nd or r[i_vu] in (None, ''):
             continue
-        registros.append((nd, ' '.join(str(r[i_desc] or '').split()), int(r[i_vu]),
+        registros.append((nd, padronizar_descricao(nd, r[i_desc]), int(r[i_vu]),
                           float(r[i_vr]) if r[i_vr] not in (None, '') else None,
                           _sim_nao(r[i_at])))
     wb.close()
