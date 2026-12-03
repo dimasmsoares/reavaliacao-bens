@@ -714,7 +714,11 @@ def avaliar_bem(asset_id):
             if not data:
                 break
             try:
-                new_paths.append(_save_screenshot(asset_id, data, idx))
+                try:
+                    faixa = int(request.form.get(f'screenshot_faixa_{idx}', '0') or 0)
+                except ValueError:
+                    faixa = 0
+                new_paths.append(_save_screenshot(asset_id, data, idx, faixa))
             except Exception as e:
                 flash(f'Erro ao salvar imagem {idx + 1}: {e}', 'warning')
             idx += 1
@@ -1145,7 +1149,10 @@ def serve_screenshot(filename):
 
 # ── Utilitários ──────────────────────────────────────────────────────────────
 
-def _save_screenshot(asset_id, data_url, idx=0):
+def _save_screenshot(asset_id, data_url, idx=0, faixa=0):
+    """Grava o print. faixa > 0 (print capturado pelo link): altura em px da faixa
+    com data/link no topo, guardada no nome (`..._f<px>.jpg`) para que o recorte
+    a preserve também ao reabrir a avaliação."""
     os.makedirs(SCREENSHOTS_DIR, exist_ok=True)
     if ',' in data_url:
         data_url = data_url.split(',', 1)[1]
@@ -1153,7 +1160,8 @@ def _save_screenshot(asset_id, data_url, idx=0):
     img = Image.open(io.BytesIO(image_bytes))
     img = img.convert('RGB')
     timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-    filename = f"{asset_id}_{timestamp}_{idx}.jpg"
+    sufixo = f'_f{faixa}' if faixa and 0 < faixa < img.height else ''
+    filename = f"{asset_id}_{timestamp}_{idx}{sufixo}.jpg"
     img.save(os.path.join(SCREENSHOTS_DIR, filename), 'JPEG', quality=90, optimize=True)
     return filename
 

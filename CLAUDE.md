@@ -112,7 +112,7 @@ Os valores de `valor_contabil` e `data_tombamento` são passados via atributos `
 ## Arquivos de dados
 - `planilhas_excel/`: 9 planilhas xlsx com os bens (NUNCA modificar)
 - `reavaliacao.db`: banco SQLite gerado automaticamente
-- `screenshots/`: prints salvos como `<asset_id>_<timestamp>_<idx>.jpg`
+- `screenshots/`: prints salvos como `<asset_id>_<timestamp>_<idx>.jpg`; prints capturados pelo link levam `_f<px>` (altura da faixa com data/link, enviada em `screenshot_faixa_<i>`) para o recorte preservar a faixa também depois de salvos
 - `output/`: Excel exportado com avaliações preenchidas
 - `backups/`: zips de backup (banco + screenshots) e `backup_log.txt` (ignorado no git)
 - `offline_uploads/`: arquivos enviados na importação offline aguardando confirmação (temporários, ignorado no git)

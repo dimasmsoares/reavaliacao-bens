@@ -384,13 +384,22 @@
       screenshots.filter(s => s.type === 'existing').map(s => s.path)
     );
 
-    form.querySelectorAll('[name^="screenshot_data_"]').forEach(el => el.remove());
+    form.querySelectorAll('[name^="screenshot_data_"], [name^="screenshot_faixa_"]').forEach(el => el.remove());
     screenshots.filter(s => s.type === 'new').forEach((s, i) => {
       const inp = document.createElement('input');
       inp.type = 'hidden';
       inp.name = `screenshot_data_${i}`;
       inp.value = s.dataUrl;
       form.appendChild(inp);
+      if (s.faixa) {
+        // Altura da faixa com data/link (prints capturados pelo link): vai no nome do
+        // arquivo, para o recorte preservá-la também depois de salvo
+        const f = document.createElement('input');
+        f.type = 'hidden';
+        f.name = `screenshot_faixa_${i}`;
+        f.value = s.faixa;
+        form.appendChild(f);
+      }
     });
   }
 
@@ -758,7 +767,8 @@
     }
 
     (existingPaths || []).forEach(path => {
-      screenshots.push({ id: ++ssIdx, type: 'existing', path });
+      const m = /_f(\d+)\.jpg$/.exec(path);   // altura da faixa com data/link, se houver
+      screenshots.push({ id: ++ssIdx, type: 'existing', path, faixa: m ? parseInt(m[1]) : 0 });
     });
     renderScreenshots();
 
