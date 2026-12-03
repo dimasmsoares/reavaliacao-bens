@@ -107,16 +107,18 @@ O **Dashboard** (`/admin`) exibe:
 
 #### 4. Ver Bens de um Servidor
 
+Na tela **Planilhas**, o admin escolhe uma planilha e vê a tabela de bens nas mesmas colunas da planilha Excel, com o VMB já registrado. Passando o mouse sobre o VMB aparecem metodologia, referência, avaliador, data e observação; clicando no NRP abrem os prints da avaliação. Há filtro por situação (todos, avaliados, pendentes), busca e paginação. Os nomes das planilhas no Dashboard também abrem essa tela.
+
+Na tela **Configurações**, o admin edita a tabela de parâmetros por Natureza de Despesa (vida útil, EC, valor residual e ativo), carregada inicialmente do arquivo `Tabela ND.xlsx`, e a data-base do cálculo (em branco = data de hoje). Na tela Planilhas: PUB = anos inteiros desde o tombamento até a data-base, limitado à vida útil da ND; PVU = vida útil − PUB; Fator PUB = PUB ÷ vida útil × 10, com arredondamento matemático; Fator PVU = 10 − Fator PUB; FR (Fator de Reavaliação) = (4 × EC + 6 × Fator PVU − 3 × Fator PUB) ÷ 100, com o EC (Estado de Conservação) de cada ND, editável em Configurações (padrão 8). Ex.: computador com vida útil de 5 anos e 2 anos de uso → PUB 2, PVU 3, Fator PUB 4, Fator PVU 6, FR 0,56. VBR (Valor do Bem Reavaliado), sempre arredondado para reais inteiros (sem centavos) = VMB × FR quando o preço pesquisado é de bem novo; quando é de bem usado (ou sem referência, como na M3), VBR = VMB.
 Na tela **Servidores**, clique em **Bens** para ver a lista completa de bens atribuídos a um servidor, com valor de mercado, metodologia utilizada, referência do valor pesquisado, observação e data de avaliação.
 
 Para desfazer uma avaliação, clique no botão de desfazer e informe a justificativa. Quando o bem pertence a um grupo com vários bens similares avaliados, o modal exibe um checkbox opcional **"Desfazer também para todos os bens similares do grupo"**, permitindo reverter o grupo inteiro de uma só vez. Todas as remoções são registradas no `audit_log`.
 
 #### 5. Exportar os Resultados
 
-Clique em **Exportar Excel** no Dashboard. O sistema gera cópias das planilhas originais em `output/` com:
-- Coluna 10 (VMB) preenchida com o valor de mercado
-- Coluna 19 (nova, "METODOLOGIA DE AVALIAÇÃO") com a metodologia utilizada (`M1`, `M2` ou `M3`)
-- Coluna 20 (nova, "REFERÊNCIA DO VALOR PESQUISADO") com a referência informada pelo servidor (ex.: "Bem usado idêntico")
+Clique em **Exportar Excel** no Dashboard. O sistema gera cópias das planilhas originais em `output/` com a
+coluna 10 (VMB) preenchida com o valor de mercado. Nenhuma coluna é acrescentada: metodologia e referência do
+valor pesquisado ficam no sistema (tela **Planilhas** e relatório PDF).
 
 > As demais colunas originais, inclusive a 11 (Estado de Conservação), são preservadas.
 
@@ -168,6 +170,10 @@ Pesquisa o bem em plataformas de e-commerce. Links de busca diretos para Mercado
 **M2 – Acervo patrimonial**
 
 Idêntica à M1 (inclusive a referência do valor pesquisado), mas voltada para consulta em acervos patrimoniais de referência. Os botões de busca em e-commerce são ocultados.
+
+Ao escolher a M2, a tela consulta no SIGMAS (pela API do `api_sigmas`) os bens tombados a partir da data definida em **Configurações** (padrão: últimos 12 meses) com o mesmo nome de material (em qualquer Natureza de Despesa e mesmo com outro código de material), marca e modelo. Se não houver correspondência exata, traz os bens com o mesmo nome de material, com um aviso. Cada bem listado tem o botão **Usar**, que acrescenta o seu valor de aquisição aos preços. A consulta não está disponível na avaliação offline.
+
+Na M2 não há prints e a referência do valor é sempre **Bem novo equivalente**. Os bens do acervo usados (NRP, quantidade de bens iguais, material, marca, modelo, ND, data de tombamento e valor de aquisição) ficam gravados na avaliação e aparecem no relatório PDF.
 
 ---
 

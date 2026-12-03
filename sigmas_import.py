@@ -192,3 +192,27 @@ def importar(nd, tombamento_ate, descricao, aplicar_avaliacoes, admin_id):
         f'ND {nd}, situação {SITUACAO}, tombados até {tombamento_ate.strftime("%d/%m/%Y")}')
     counts['planilha'] = planilha
     return counts
+
+
+# ── M2 (acervo patrimonial): bens recentes semelhantes ao avaliado ───────────
+
+def _nrp_int(nrp):
+    s = str(nrp or '').strip()
+    return int(s) if s.isdigit() else None
+
+
+def buscar_similares(asset, tombamento_de):
+    """Bens do SIGMAS (situação REGULAR, qualquer ND) tombados a partir de
+    `tombamento_de` com o mesmo NOME de material (o código entre parênteses pode
+    ser outro) e a mesma marca+modelo; sem nenhum, os do mesmo nome de material.
+    Devolve o JSON da API: {criterio: 'exato'|'material'|'nenhum', total, itens}."""
+    if not asset['material']:
+        raise SigmasError('O bem não tem material para a consulta.')
+    params = {'material': asset['material'], 'tombamento_de': tombamento_de.isoformat()}
+    for campo in ('marca', 'modelo'):
+        if asset[campo]:
+            params[campo] = asset[campo]
+    nrp = _nrp_int(asset['nrp'])
+    if nrp is not None:
+        params['excluir_nrp'] = nrp
+    return _get('/reavaliacao/similares', params)

@@ -52,9 +52,12 @@
                 {% if a.id == asset.id %}sidebar-active{% endif %}
                 {% if a.reviewed_at %}sidebar-done{% else %}sidebar-pending{% endif %}">
         <i class="bi {% if a.reviewed_at %}bi-check-circle-fill text-success{% else %}bi-circle text-muted{% endif %} flex-shrink-0"></i>
-        <span class="text-truncate small">
-          <span class="fw-semibold">{{ a.nrp }}</span>
-          {% if a.marca %}<br><span class="text-muted">{{ a.marca }} {{ a.modelo or '' }}</span>{% endif %}
+        {% set mat = a.material | strip_codigo %}
+        {% set marca_modelo = ((a.marca or '') ~ ' ' ~ (a.modelo or '')) | trim %}
+        <span class="small lh-sm" style="min-width:0" title="{{ mat }}{% if marca_modelo %} — {{ marca_modelo }}{% endif %}">
+          <span class="fw-semibold d-block">{{ a.nrp }}</span>
+          {% if mat %}<span class="d-block text-truncate">{{ mat }}</span>{% endif %}
+          {% if marca_modelo %}<span class="d-block text-truncate text-muted">{{ marca_modelo }}</span>{% endif %}
         </span>
       </a>
       {% endfor %}
@@ -144,15 +147,15 @@
       <div class="card-body py-2">
         <span class="fw-semibold me-3">Metodologia</span>
         <div class="form-check form-check-inline">
-          <input class="form-check-input" type="radio" name="metodologia" id="met-m1" value="M1" checked>
+          <input class="form-check-input" type="radio" name="metodologia" form="form-avaliar" id="met-m1" value="M1" checked>
           <label class="form-check-label" for="met-m1">M1 – Pesquisa de mercado</label>
         </div>
         <div class="form-check form-check-inline">
-          <input class="form-check-input" type="radio" name="metodologia" id="met-m2" value="M2">
+          <input class="form-check-input" type="radio" name="metodologia" form="form-avaliar" id="met-m2" value="M2">
           <label class="form-check-label" for="met-m2">M2 – Acervo patrimonial</label>
         </div>
         <div class="form-check form-check-inline">
-          <input class="form-check-input" type="radio" name="metodologia" id="met-m3" value="M3">
+          <input class="form-check-input" type="radio" name="metodologia" form="form-avaliar" id="met-m3" value="M3">
           <label class="form-check-label" for="met-m3">M3 – Correção IPCA</label>
         </div>
       </div>
@@ -201,10 +204,25 @@
       Os botões de IA copiam o pedido de pesquisa para a área de transferência — cole (Ctrl+V) no chat caso não venha preenchido automaticamente. Sempre confira e valide os valores sugeridos pela IA antes de usar.
     </div>
 
+    {# M2 — bens recentes do acervo (SIGMAS) #}
+    <div id="section-acervo" class="card border-0 shadow-sm mb-3 d-none" data-asset-id="{{ asset.id }}">
+      <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span class="fw-semibold"><i class="bi bi-archive me-1 text-primary"></i>Acervo patrimonial (SIGMAS)</span>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-acervo-recarregar">
+          <i class="bi bi-arrow-clockwise"></i> Consultar novamente
+        </button>
+      </div>
+      <div class="card-body pt-0">
+        <div id="acervo-status" class="small mb-2"></div>
+        <div id="acervo-tabela" class="table-responsive" style="max-height: 22rem;"></div>
+      </div>
+    </div>
+
     {# Formulário de avaliação #}
     <form method="post" id="form-avaliar">
       <input type="hidden" name="prices_json"          id="prices_json"          value="[]">
       <input type="hidden" name="existing_screenshots" id="existing_screenshots" value="[]">
+      <input type="hidden" name="acervo_json"          id="acervo_json"          value="[]">
 
       <div class="row g-3">
 
@@ -225,6 +243,7 @@
               </button>
             </div>
             <div id="prices-list" class="d-flex flex-wrap gap-2 mb-3" style="min-height:2rem"></div>
+            <div id="acervo-usados" class="small text-muted mb-3 d-none"></div>
           </div>
 
           {# Seção M3 — IPCA #}
@@ -320,6 +339,12 @@
         <div id="referencia-invalid" class="text-danger small d-none">
           <i class="bi bi-exclamation-circle me-1"></i>Selecione a referência do valor pesquisado.
         </div>
+      </div>
+
+      <div id="referencia-m2" class="mt-3 d-none">
+        <span class="fw-semibold">Referência do valor pesquisado:</span>
+        {{ REFERENCIA_PRECO_LABELS['novo_equivalente'] }}
+        <span class="text-muted small">(sempre, na M2 – acervo patrimonial)</span>
       </div>
 
       {# Observação #}
@@ -485,7 +510,8 @@
     {{ (review.screenshot_paths if review and review.screenshot_paths else []) | tojson }},
     {{ review.valor_mercado | tojson if review else 'null' }},
     {{ (review.metodologia if review and review.metodologia else 'M1') | tojson }},
-    {{ review.ipca_percentual | tojson if review and review.ipca_percentual is not none else 'null' }}
+    {{ review.ipca_percentual | tojson if review and review.ipca_percentual is not none else 'null' }},
+    {{ (review.acervo_ref if review and review.acervo_ref else []) | tojson }}
   );
   {% endif %}
 </script>

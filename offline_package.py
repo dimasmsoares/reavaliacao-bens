@@ -98,8 +98,9 @@ Servidor: {user}   ·   Gerado em: {data}   ·   {n} grupo(s) pendente(s)
      calculada automaticamente; você pode digitar outro valor por cima.
    - M3: basta escolher "M3". O sistema busca o IPCA e calcula o valor na
      importação (precisa de valor contábil e data de tombamento).
-   - Referência do valor (obrigatória em M1/M2): "Bem usado idêntico",
+   - Referência do valor (obrigatória em M1): "Bem usado idêntico",
      "Bem usado com similar potencial de serviço" ou "Bem novo equivalente".
+     Na M2 é sempre "Bem novo equivalente" (não precisa preencher) e não há prints.
    - Observação (opcional).
    Os links "Mercado Livre" e "Google Shopping" abrem a pesquisa do bem. A última
    coluna traz um pedido pronto para colar no Claude/ChatGPT/Gemini.
@@ -627,9 +628,12 @@ def _parse_row(r, code, get, user_id, prints):
                                 f'{_brl(media)}).')
             else:
                 item['valor'] = media
-        if not prints:
+        if met == 'M1' and not prints:
             warnings.append('Nenhum print anexado.')
-        if referencia_raw in (None, '') or not str(referencia_raw).strip():
+        if met == 'M2':
+            # M2 (acervo patrimonial): referência sempre "Bem novo equivalente"
+            item['referencia'] = 'novo_equivalente'
+        elif referencia_raw in (None, '') or not str(referencia_raw).strip():
             errors.append('Informe a referência do valor ('
                           + ', '.join(f'"{l}"' for l in REFERENCIA_PRECO_LABELS.values()) + ').')
         else:
@@ -752,7 +756,7 @@ def apply_import(token, user_id):
                 continue
             anchor = state['pending_ids'][0]
             paths = []
-            if zf and item['metodologia'] in ('M1', 'M2'):
+            if zf and item['metodologia'] == 'M1':   # M2 e M3 não usam prints
                 for idx, member in enumerate(item['prints']):
                     try:
                         paths.append(_save_print(zf, member, anchor, idx, stamp))

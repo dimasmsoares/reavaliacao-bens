@@ -16,11 +16,12 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 import database as db
 import excel_loader
 from excel_exporter import export_all
-from pdf_report import generate_pdf_report, REFERENCIA_PRECO_LABELS
+from pdf_report import generate_pdf_report, REFERENCIA_PRECO_LABELS, METODOLOGIA_LABELS
 from backup import run_backup
 import offline_package as offline
 import sigmas_import as sigmas
 import web_print
+import vida_util
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SCREENSHOTS_DIR = os.path.join(BASE_DIR, 'screenshots')
@@ -72,15 +73,22 @@ def request_too_large(_e):
 
 
 @app.template_filter('data_br')
-def data_br_filter(value):
-    """'2026-10-15T13:50:21' ou '2026-10-15 13:50:21' -> '15/10/2026' (com hora, se houver)."""
+def data_br_filter(value, utc=True, so_data=False):
+    """'2026-10-15T13:50:21' -> '15/10/2026 10:50' (com hora, se houver).
+    Horários do banco são gravados em UTC e convertidos para o horário local;
+    use utc=False para valores já em hora local (ex.: gerado_em do pacote offline).
+    so_data=True mostra só a data (já convertida)."""
     if not value:
         return '—'
+    if utc and re.match(r'\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}', str(value)):
+        local = db.utc_para_local(value)
+        if local:
+            return local.strftime('%d/%m/%Y' if so_data else '%d/%m/%Y %H:%M')
     m = re.match(r'(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}:\d{2}))?', str(value))
     if not m:
         return value
     y, mo, d, hm = m.groups()
-    return f'{d}/{mo}/{y}' + (f' {hm}' if hm else '')
+    return f'{d}/{mo}/{y}' + (f' {hm}' if hm and not so_data else '')
 
 
 # ── Decoradores de autenticação ──────────────────────────────────────────────
@@ -156,6 +164,148 @@ def admin_dashboard():
                            users_progress=users_progress,
                            planilha_progress=planilha_progress,
                            unique_counts=unique_counts)
+
+
+PLANILHA_PAGE_SIZE = 200
+
+
+@app.route('/admin/planilhas')
+@admin_required
+def admin_planilhas():
+    """Tabela de uma planilha com os valores de avaliação já registrados."""
+    planilhas = db.get_distinct_planilhas()
+    nome = request.args.get('nome') or (planilhas[0] if planilhas else None)
+    if nome and nome not in planilhas:
+        flash('Planilha não encontrada.', 'warning')
+        return redirect(url_for('admin_planilhas'))
+    status = request.args.get('status', 'todos')
+    if status not in ('todos', 'avaliados', 'pendentes'):
+        status = 'todos'
+    busca = request.args.get('q', '').strip()
+    try:
+        page = max(1, int(request.args.get('page', 1)))
+    except ValueError:
+        page = 1
+    linhas, resumo = [], {'total': 0, 'avaliados': 0, 'soma_contabil': 0, 'avaliados_vbr': []}
+    if nome:
+        linhas, resumo = db.get_planilha_table(nome, status, busca,
+                                               limit=PLANILHA_PAGE_SIZE,
+                                               offset=(page - 1) * PLANILHA_PAGE_SIZE)
+    paginas = max(1, -(-resumo['total'] // PLANILHA_PAGE_SIZE))
+    if page > paginas:
+        return redirect(url_for('admin_planilhas', nome=nome, status=status,
+                                q=busca or None, page=paginas))
+    # PUB/PVU, fatores e FR calculados pela tabela de NDs (Configurações)
+    nds = vida_util.mapa_nds()
+    base = vida_util.data_base()
+    for l in linhas:
+        cfg = nds.get(vida_util.normalizar_nd(l['natureza_despesa'])) or {}
+        vu = cfg.get('vida_util')
+        l['vida_util'] = vu
+        l['ec'] = cfg.get('ec', vida_util.EC_PADRAO)
+        l.update(vida_util.calcular_periodos(l['data_tombamento'], vu, base))
+        l['fr'] = vida_util.calcular_fr(l['ec'], l['fator_pvu'], l['fator_pub'])
+        l['vbr'], l['vbr_com_fr'] = vida_util.calcular_vbr(l['valor_mercado'], l['fr'],
+                                                           l['referencia_preco'])
+    # Soma do VBR de todos os avaliados do filtro (não só da página)
+    soma_vbr, sem_vbr = 0.0, 0
+    for a in resumo.pop('avaliados_vbr'):
+        cfg = nds.get(vida_util.normalizar_nd(a['natureza_despesa'])) or {}
+        p = vida_util.calcular_periodos(a['data_tombamento'], cfg.get('vida_util'), base)
+        fr = vida_util.calcular_fr(cfg.get('ec', vida_util.EC_PADRAO), p['fator_pvu'], p['fator_pub'])
+        vbr, _ = vida_util.calcular_vbr(a['valor_mercado'], fr, a['referencia_preco'])
+        if vbr is None:
+            sem_vbr += 1
+        else:
+            soma_vbr += vbr
+    resumo['soma_vbr'], resumo['sem_vbr'] = soma_vbr, sem_vbr
+    return render_template('admin/planilhas.html',
+                           planilhas=planilhas, nome=nome, status=status, busca=busca,
+                           page=page, paginas=paginas,
+                           linhas=linhas, resumo=resumo,
+                           data_base=base,
+                           metodologia_labels=METODOLOGIA_LABELS)
+
+
+# ── Admin — Configurações ────────────────────────────────────────────────────
+
+@app.route('/admin/configuracoes', methods=['GET', 'POST'])
+@admin_required
+def admin_configuracoes():
+    """Tabela de NDs (vida útil, EC, valor residual e ativo editáveis)
+    e data-base usada no cálculo de PUB/PVU."""
+    nds = vida_util.listar_nds()
+    if request.method == 'POST':
+        erros, alteracoes = [], {}
+        for r in nds:
+            nd = r['nd']
+            try:
+                vu = int(request.form.get(f'vida_util_{nd}', '').strip())
+                if not 1 <= vu <= 100:
+                    raise ValueError
+            except ValueError:
+                erros.append(f'ND {nd}: vida útil deve ser um número inteiro de 1 a 100.')
+                continue
+            vr_txt = request.form.get(f'valor_residual_{nd}', '').strip().replace(',', '.')
+            try:
+                vr = float(vr_txt) if vr_txt else None
+                if vr is not None and not 0 <= vr <= 100:
+                    raise ValueError
+            except ValueError:
+                erros.append(f'ND {nd}: valor residual deve ser um número de 0 a 100.')
+                continue
+            try:
+                ec = int(request.form.get(f'ec_{nd}', '').strip())
+                if not 0 <= ec <= 10:
+                    raise ValueError
+            except ValueError:
+                erros.append(f'ND {nd}: EC deve ser um número inteiro de 0 a 10.')
+                continue
+            alteracoes[nd] = {'vida_util': vu, 'valor_residual': vr, 'ec': ec,
+                              'ativo': 1 if request.form.get(f'ativo_{nd}') else 0}
+        m2_txt = request.form.get('m2_tombamento_de', '').strip()
+        try:
+            novo_m2 = date.fromisoformat(m2_txt) if m2_txt else None
+        except ValueError:
+            erros.append('Data inicial do acervo (M2) inválida.')
+            novo_m2 = vida_util.m2_tombamento_de_configurada()
+        data_txt = request.form.get('data_base', '').strip()
+        try:
+            nova_base = date.fromisoformat(data_txt) if data_txt else None
+        except ValueError:
+            erros.append('Data-base inválida.')
+            nova_base = vida_util.data_base_configurada()
+        if erros:
+            for e in erros[:10]:
+                flash(e, 'danger')
+            return redirect(url_for('admin_configuracoes'))
+
+        mudancas = vida_util.salvar_nds(alteracoes)
+        base_antiga = vida_util.data_base_configurada()
+        if nova_base != base_antiga:
+            vida_util.set_config('data_base', nova_base.isoformat() if nova_base else '')
+            mudancas.append('Data-base: '
+                            f'{base_antiga.strftime("%d/%m/%Y") if base_antiga else "hoje"} → '
+                            f'{nova_base.strftime("%d/%m/%Y") if nova_base else "hoje"}')
+        m2_antigo = vida_util.m2_tombamento_de_configurada()
+        if novo_m2 != m2_antigo:
+            vida_util.set_config('m2_tombamento_de', novo_m2.isoformat() if novo_m2 else '')
+            mudancas.append('Acervo M2 a partir de: '
+                            f'{m2_antigo.strftime("%d/%m/%Y") if m2_antigo else "últimos 12 meses"} → '
+                            f'{novo_m2.strftime("%d/%m/%Y") if novo_m2 else "últimos 12 meses"}')
+        if mudancas:
+            db.log_admin_action('configuracoes', session['user_id'], '; '.join(mudancas))
+            flash(f'Configurações salvas ({len(mudancas)} alteração(ões)).', 'success')
+        else:
+            flash('Nenhuma alteração.', 'info')
+        return redirect(url_for('admin_configuracoes'))
+
+    return render_template('admin/configuracoes.html', nds=nds,
+                           bens_por_nd=db.get_asset_count_by_nd(),
+                           ec_padrao=vida_util.EC_PADRAO,
+                           data_base=vida_util.data_base_configurada(), hoje=date.today(),
+                           m2_de=vida_util.m2_tombamento_de_configurada(),
+                           m2_de_padrao=vida_util.um_ano_antes(date.today()))
 
 
 @app.route('/admin/export', methods=['POST'])
@@ -537,10 +687,13 @@ def avaliar_bem(asset_id):
 
             valor = vc * (1 + ipca_percentual / 100)
 
-        # Referência do valor pesquisado: obrigatória em M1/M2 (antes de gravar prints)
+        # Referência do valor pesquisado: obrigatória em M1 (antes de gravar prints);
+        # na M2 (acervo) é sempre bem novo equivalente
         referencia_preco = request.form.get('referencia_preco', '').strip() or None
         if metodologia == 'M3':
             referencia_preco = None
+        elif metodologia == 'M2':
+            referencia_preco = 'novo_equivalente'
         elif referencia_preco not in REFERENCIA_PRECO_LABELS:
             flash('Informe a referência do valor pesquisado.', 'danger')
             return _render_avaliar(asset_id, asset)
@@ -556,7 +709,7 @@ def avaliar_bem(asset_id):
         # Novos screenshots enviados como screenshot_data_0, screenshot_data_1, ...
         new_paths = []
         idx = 0
-        while True:
+        while metodologia != 'M2':   # M2 não usa prints
             data = request.form.get(f'screenshot_data_{idx}', '').strip()
             if not data:
                 break
@@ -567,6 +720,11 @@ def avaliar_bem(asset_id):
             idx += 1
 
         all_paths = keep_paths + new_paths
+        acervo_ref = None
+        if metodologia == 'M2':
+            # M2 não usa prints; guarda os bens do acervo (SIGMAS) usados nos preços
+            all_paths = []
+            acervo_ref = _parse_acervo_ref(request.form.get('acervo_json', ''))
         observacao = request.form.get('observacao', '').strip() or None
         # Ajuste de avaliação já feita (bem reaberto pelo servidor)
         ajuste = db.get_review(asset_id) is not None
@@ -579,7 +737,8 @@ def avaliar_bem(asset_id):
                                      metodologia=metodologia,
                                      ipca_percentual=ipca_percentual,
                                      referencia_preco=referencia_preco,
-                                     atualizar_grupo=atualizar_grupo)
+                                     atualizar_grupo=atualizar_grupo,
+                                     acervo_ref=acervo_ref)
         if ajuste:
             # Ajuste: permanece no bem, para o servidor conferir o que salvou
             msg = 'Ajustes salvos.'
@@ -595,6 +754,47 @@ def avaliar_bem(asset_id):
         return redirect(url_for('avaliar'))
 
     return _render_avaliar(asset_id, asset)
+
+
+ACERVO_CAMPOS_TEXTO = ('material', 'marca', 'modelo', 'tombamento_de', 'tombamento_ate')
+
+
+def _parse_acervo_ref(texto):
+    """JSON enviado pela tela (M2) → lista saneada dos grupos de bens do acervo usados:
+    {nrp, quantidade, nrps, material, marca, modelo, natureza_despesa, tombamento_de,
+    tombamento_ate, valor}. Entrada inválida vira lista vazia."""
+    try:
+        itens = json.loads(texto or '[]')
+    except ValueError:
+        return []
+    if not isinstance(itens, list):
+        return []
+
+    def inteiro(v):
+        try:
+            return int(v)
+        except (TypeError, ValueError):
+            return None
+
+    saida = []
+    for it in itens[:50]:
+        if not isinstance(it, dict):
+            continue
+        nrps = [n for n in (inteiro(x) for x in (it.get('nrps') or [])[:1000]) if n is not None]
+        try:
+            valor = float(it.get('valor'))
+        except (TypeError, ValueError):
+            continue
+        d = {'nrp': inteiro(it.get('nrp')) or (nrps[0] if nrps else None),
+             'quantidade': inteiro(it.get('quantidade')) or max(len(nrps), 1),
+             'nrps': nrps, 'valor': valor,
+             'natureza_despesa': inteiro(it.get('natureza_despesa'))}
+        for campo in ACERVO_CAMPOS_TEXTO:
+            v = it.get(campo)
+            d[campo] = str(v)[:300] if v not in (None, '') else None
+        if d['nrp'] is not None:
+            saida.append(d)
+    return saida
 
 
 def _render_avaliar(asset_id, asset):
@@ -897,6 +1097,23 @@ def api_ipca():
         return jsonify({'error': str(e)}), 500
 
 
+@app.route('/api/acervo/<int:asset_id>')
+@login_required
+def api_acervo(asset_id):
+    """M2 – acervo patrimonial: bens do SIGMAS tombados a partir da data definida em
+    Configurações com o mesmo material+marca+modelo (ou só o mesmo material)."""
+    asset = db.get_asset(asset_id)
+    if not asset:
+        return jsonify({'error': 'Bem não encontrado.'}), 404
+    de = vida_util.m2_tombamento_de()
+    try:
+        dados = sigmas.buscar_similares(asset, de)
+    except sigmas.SigmasError as e:
+        return jsonify({'error': str(e)}), 502
+    dados['tombamento_de'] = de.strftime('%d/%m/%Y')
+    return jsonify(dados)
+
+
 @app.route('/api/print-url', methods=['POST'])
 @login_required
 def api_print_url():
@@ -945,6 +1162,7 @@ def _save_screenshot(asset_id, data_url, idx=0):
 
 if __name__ == '__main__':
     db.init_db()
+    vida_util.init_tables()   # tabela de vida útil por ND (carrega "Tabela ND.xlsx" na 1ª vez)
     if not db.get_user_by_name('admin'):
         db.create_user('admin', generate_password_hash('admin123'), 'admin')
         print("Usuário admin criado com senha padrão: admin123")

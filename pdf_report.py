@@ -1,5 +1,7 @@
+import json
 import os
 import re
+from xml.sax.saxutils import escape
 from io import BytesIO
 from datetime import datetime
 
@@ -80,6 +82,7 @@ def _group_reviews(rows):
             r['planilha'], r['tipo'] or '', r['material'] or '', r['marca'] or '', r['modelo'] or '',
             r['valor_mercado'], r['metodologia'], r['ipca_percentual'], r['observacao'] or '',
             r['referencia_preco'] or '', tuple(r['screenshot_paths']), r['user_id'],
+            json.dumps(r.get('acervo_ref') or [], sort_keys=True),
         )
         if key not in groups:
             groups[key] = {
@@ -95,6 +98,7 @@ def _group_reviews(rows):
                 'referencia_preco': r['referencia_preco'],
                 'origem': r['origem'],
                 'screenshot_paths': r['screenshot_paths'],
+                'acervo_ref': r.get('acervo_ref') or [],
                 'avaliador': r['avaliador'],
                 'updated_at': r['updated_at'],
                 'nrps': [],
@@ -102,6 +106,25 @@ def _group_reviews(rows):
             order.append(key)
         groups[key]['nrps'].append(r['nrp'])
     return [groups[k] for k in order]
+
+
+def _acervo_linha(a):
+    """Um bem (ou grupo de bens iguais) do acervo usado na M2, para o relatório."""
+    nrp = f"NRP {a.get('nrp')}"
+    qtd = a.get('quantidade') or 1
+    if qtd > 1:
+        outros = [str(n) for n in (a.get('nrps') or []) if n != a.get('nrp')]
+        nrp += f" e mais {qtd - 1} bem(ns) iguais"
+        if outros:
+            amostra = ', '.join(outros[:20]) + (', …' if len(outros) > 20 else '')
+            nrp += f" ({amostra})"
+    marca_modelo = ' '.join(x for x in (a.get('marca'), a.get('modelo')) if x)
+    de, ate = a.get('tombamento_de'), a.get('tombamento_ate')
+    tomb = f"{de} a {ate}" if de and ate and de != ate else (ate or de or '—')
+    partes = [f"<b>{escape(nrp)}</b>", escape(a.get('material') or ''), escape(marca_modelo),
+              f"ND {a.get('natureza_despesa') or '—'}", f"tombamento: {escape(tomb)}",
+              f"valor de aquisição: {_brl(a.get('valor'))}"]
+    return '• ' + ' · '.join(p for p in partes if p)
 
 
 def _build_styles():
@@ -116,6 +139,8 @@ def _build_styles():
                                textColor=colors.HexColor('#555555')),
         'nrps': ParagraphStyle('Nrps', parent=styles['Normal'], fontSize=8, leading=11,
                                 textColor=colors.HexColor('#444444')),
+        'acervo': ParagraphStyle('Acervo', parent=styles['Normal'], fontSize=8.5, leading=12,
+                                  leftIndent=10, textColor=colors.HexColor('#333333')),
         'empty': styles['Normal'],
     }
 
@@ -180,8 +205,14 @@ def _entry_block(e, styles):
     if e['referencia_preco']:
         ref_label = REFERENCIA_PRECO_LABELS.get(e['referencia_preco'], e['referencia_preco'])
         block.append(Paragraph(f"<b>Referência de preço:</b> {ref_label}", styles['label']))
+    if e['acervo_ref']:
+        block.append(Paragraph("<b>Bens do acervo patrimonial (SIGMAS) usados como referência:</b>",
+                               styles['label']))
+        for a in e['acervo_ref']:
+            block.append(Paragraph(_acervo_linha(a), styles['acervo']))
 
-    data_txt = e['updated_at'][:16].replace('T', ' ') if e['updated_at'] else '—'
+    local = db.utc_para_local(e['updated_at'])
+    data_txt = local.strftime('%d/%m/%Y %H:%M') if local else '—'
     block.append(Paragraph(
         f"<b>Avaliado por:</b> {e['avaliador'] or '—'} &nbsp;·&nbsp; <b>Data:</b> {data_txt}"
         + (" &nbsp;·&nbsp; <i>importado de pacote offline</i>" if e['origem'] == 'offline' else ''),

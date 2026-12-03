@@ -3,6 +3,7 @@
 (function () {
   // ── State ────────────────────────────────────────────────────────────────
   let prices            = [];   // float[]
+  let priceSrc          = [];   // paralelo a prices: grupo do acervo (M2) de onde veio o preço, ou null
   let screenshots       = [];   // {id, type:'existing'|'new', path?:string, dataUrl?:string}
   let ssIdx             = 0;
   let currentMetodologia = 'M1';
@@ -52,8 +53,12 @@
     if (sectionPrices)      sectionPrices.classList.toggle('d-none', isM3);
     if (sectionIpca)        sectionIpca.classList.toggle('d-none', !isM3);
     if (sectionSearch)      sectionSearch.classList.toggle('d-none', isM3 || isM2);
-    if (sectionScreenshots) sectionScreenshots.classList.toggle('d-none', isM3);
-    if (sectionReferencia)  sectionReferencia.classList.toggle('d-none', isM3);
+    // M2: sem prints e referência fixa (bem novo equivalente)
+    if (sectionScreenshots) sectionScreenshots.classList.toggle('d-none', isM3 || isM2);
+    if (sectionReferencia)  sectionReferencia.classList.toggle('d-none', isM3 || isM2);
+    const refM2 = document.getElementById('referencia-m2');
+    if (refM2) refM2.classList.toggle('d-none', !isM2);
+    renderAcervoUsados();
 
     if (labelPrices) labelPrices.textContent = isM2 ? 'Preços no acervo' : 'Preços encontrados';
     if (labelAvgCtx) labelAvgCtx.textContent = isM3
@@ -68,7 +73,139 @@
     if (btnResetAvg) btnResetAvg.classList.toggle('d-none', isM3);
     if (avgDiffWarn && isM3) avgDiffWarn.classList.add('d-none');
 
+    if (sectionAcervo) sectionAcervo.classList.toggle('d-none', !isM2);
+    if (isM2 && !acervoCarregado) carregarAcervo();
+
     if (isM3) updateIPCAValor();
+  }
+
+  // ── M2: bens recentes do acervo (SIGMAS) ─────────────────────────────────
+  const sectionAcervo = document.getElementById('section-acervo');
+  const acervoStatus  = document.getElementById('acervo-status');
+  const acervoTabela  = document.getElementById('acervo-tabela');
+  let acervoCarregado = false;
+  let acervoItens     = [];
+
+  function celula(tr, texto, cls) {
+    const td = document.createElement('td');
+    td.textContent = texto == null ? '' : texto;
+    if (cls) td.className = cls;
+    tr.appendChild(td);
+    return td;
+  }
+
+  function renderAcervo(dados) {
+    // Bens iguais (material, ND, marca, modelo e valor) vêm agrupados pela API
+    acervoItens = dados.grupos || [];
+    acervoTabela.innerHTML = '';
+    const periodo = `tombados a partir de ${dados.tombamento_de}`;
+    if (dados.criterio === 'nenhum') {
+      acervoStatus.className = 'small mb-2 text-warning';
+      acervoStatus.textContent = `Nenhum bem com o mesmo nome de material ${periodo}.`;
+      return;
+    }
+    const resumo = `${dados.total} bem(ns) em ${acervoItens.length} grupo(s) de bens iguais`;
+    if (dados.criterio === 'exato') {
+      acervoStatus.className = 'small mb-2 text-success';
+      acervoStatus.textContent = `${resumo}, com o mesmo nome de material, marca e modelo, ${periodo}.`;
+    } else {
+      acervoStatus.className = 'small mb-2 text-warning';
+      acervoStatus.textContent = `Sem correspondência exata de marca e modelo. ${resumo} com o mesmo nome de material, ${periodo}.`;
+    }
+    const tabela = document.createElement('table');
+    tabela.className = 'table table-sm table-hover align-middle mb-0 small';
+    tabela.innerHTML = '<thead class="table-light"><tr><th>NRP</th><th class="text-end">Qtd.</th><th>Material</th>' +
+      '<th>Marca</th><th>Modelo</th><th>ND</th><th>Tombamento</th><th class="text-end">Valor de aquisição</th><th></th></tr></thead>';
+    const tbody = document.createElement('tbody');
+    acervoItens.forEach(function (g, i) {
+      const tr = document.createElement('tr');
+      const nrps = g.nrps || [];
+      const tdNrp = celula(tr, nrps.length === 1 ? nrps[0] : `${nrps[0]} e outros`, 'font-monospace text-nowrap');
+      if (nrps.length > 1) {
+        tdNrp.title = 'NRPs: ' + nrps.join(', ') + (g.quantidade > nrps.length ? ` … (+${g.quantidade - nrps.length})` : '');
+        tdNrp.style.cursor = 'help';
+      }
+      celula(tr, g.quantidade, 'text-end');
+      celula(tr, g.material);
+      celula(tr, g.marca);
+      celula(tr, g.modelo);
+      celula(tr, g.natureza_despesa, 'font-monospace');
+      celula(tr, g.tombamento_mais_antigo && g.tombamento_mais_antigo !== g.tombamento_mais_recente
+        ? `${g.tombamento_mais_antigo} a ${g.tombamento_mais_recente}` : g.tombamento_mais_recente, 'text-nowrap');
+      celula(tr, g.valor_historico != null ? 'R$ ' + formatBRL(g.valor_historico) : '—', 'text-end text-nowrap');
+      const td = celula(tr, '', 'text-end');
+      if (g.valor_historico != null) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-outline-primary btn-sm py-0';
+        btn.dataset.acervoIdx = i;
+        btn.title = 'Adicionar este valor aos preços';
+        btn.innerHTML = '<i class="bi bi-plus-lg"></i> Usar';
+        td.appendChild(btn);
+      }
+      tbody.appendChild(tr);
+    });
+    tabela.appendChild(tbody);
+    acervoTabela.appendChild(tabela);
+  }
+
+  // Lista, abaixo dos preços, dos bens do acervo usados (vai para o relatório)
+  function renderAcervoUsados() {
+    const box = document.getElementById('acervo-usados');
+    if (!box) return;
+    const usados = priceSrc.filter(Boolean);
+    box.innerHTML = '';
+    box.classList.toggle('d-none', currentMetodologia !== 'M2' || usados.length === 0);
+    if (!usados.length) return;
+    const titulo = document.createElement('div');
+    titulo.className = 'fw-semibold mb-1';
+    titulo.textContent = 'Bens do acervo usados (vão para o relatório):';
+    box.appendChild(titulo);
+    usados.forEach(function (a) {
+      const div = document.createElement('div');
+      const extra = a.quantidade > 1 ? ` (+${a.quantidade - 1} iguais)` : '';
+      div.textContent = `NRP ${a.nrp}${extra} · ${a.material || ''} · ${[a.marca, a.modelo].filter(Boolean).join(' ')}` +
+        ` · ND ${a.natureza_despesa || '—'} · tombado em ${a.tombamento_ate || '—'} · R$ ${formatBRL(Number(a.valor))}`;
+      box.appendChild(div);
+    });
+  }
+
+  async function carregarAcervo() {
+    if (!sectionAcervo) return;
+    acervoCarregado = true;
+    acervoTabela.innerHTML = '';
+    acervoStatus.className = 'small mb-2 text-muted';
+    acervoStatus.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span>Consultando o SIGMAS… (a primeira consulta após reiniciar a API pode levar até 1 minuto)';
+    try {
+      const resp = await fetch('/api/acervo/' + sectionAcervo.dataset.assetId);
+      const dados = await resp.json();
+      if (!resp.ok || dados.error) throw new Error(dados.error || ('erro ' + resp.status));
+      renderAcervo(dados);
+    } catch (err) {
+      acervoCarregado = false;
+      acervoStatus.className = 'small mb-2 text-danger';
+      acervoStatus.textContent = 'Não foi possível consultar o acervo: ' + err.message;
+    }
+  }
+
+  if (sectionAcervo) {
+    document.getElementById('btn-acervo-recarregar').addEventListener('click', carregarAcervo);
+    acervoTabela.addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-acervo-idx]');
+      if (!btn) return;
+      const b = acervoItens[parseInt(btn.dataset.acervoIdx)];
+      if (!b || b.valor_historico == null) return;
+      prices.push(Number(b.valor_historico));
+      priceSrc.push({
+        nrp: (b.nrps || [])[0], quantidade: b.quantidade, nrps: b.nrps || [],
+        material: b.material, marca: b.marca, modelo: b.modelo,
+        natureza_despesa: b.natureza_despesa, valor: Number(b.valor_historico),
+        tombamento_de: b.tombamento_mais_antigo, tombamento_ate: b.tombamento_mais_recente,
+      });
+      renderPrices();
+      btn.disabled = true;
+      btn.innerHTML = '<i class="bi bi-check-lg"></i> Usado';
+    });
   }
 
   function updateIPCAValor() {
@@ -178,6 +315,7 @@
   // ── Preços ───────────────────────────────────────────────────────────────
   function renderPrices() {
     pricesJson.value = JSON.stringify(prices);
+    renderAcervoUsados();
 
     pricesList.innerHTML = prices.map((p, i) =>
       `<span class="badge bg-primary d-inline-flex align-items-center gap-1 px-2 py-1 fs-6">
@@ -193,7 +331,9 @@
   pricesList.addEventListener('click', function (e) {
     const btn = e.target.closest('[data-rm-price]');
     if (!btn) return;
-    prices.splice(parseInt(btn.dataset.rmPrice), 1);
+    const i = parseInt(btn.dataset.rmPrice);
+    prices.splice(i, 1);
+    priceSrc.splice(i, 1);
     renderPrices();
   });
 
@@ -204,6 +344,7 @@
     if (isNaN(n) || n < 0) { priceInput.classList.add('is-invalid'); return; }
     priceInput.classList.remove('is-invalid');
     prices.push(n);
+    priceSrc.push(null);
     renderPrices();
     priceInput.value = '';
     priceInput.focus();
@@ -555,14 +696,20 @@
       return;
     }
     if (avgInput) avgInput.classList.remove('is-invalid');
-    if (currentMetodologia !== 'M3' && !form.querySelector('input[name="referencia_preco"]:checked')) {
+    if (currentMetodologia === 'M1' && !form.querySelector('input[name="referencia_preco"]:checked')) {
       e.preventDefault();
       const refInvalid = document.getElementById('referencia-invalid');
       if (refInvalid) refInvalid.classList.remove('d-none');
       if (sectionReferencia) sectionReferencia.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
-    if (currentMetodologia !== 'M3' && screenshots.length === 0) {
+    if (currentMetodologia === 'M2') {
+      // M2 não envia prints; envia os bens do acervo usados
+      form.querySelectorAll('[name^="screenshot_data_"]').forEach(el => el.remove());
+      const acervoJson = document.getElementById('acervo_json');
+      if (acervoJson) acervoJson.value = JSON.stringify(priceSrc.filter(Boolean));
+    }
+    if (currentMetodologia === 'M1' && screenshots.length === 0) {
       if (!confirm('Nenhum print de comprovante foi anexado.\nDeseja salvar assim mesmo?')) {
         e.preventDefault();
       }
@@ -590,8 +737,14 @@
 
   // ── Inicialização com dados do servidor ─────────────────────────────────
   window.initAvaliar = function (existingPrices, existingPaths, existingValorMercado,
-                                  existingMetodologia, existingIpcaPercentual) {
+                                  existingMetodologia, existingIpcaPercentual, existingAcervo) {
     prices = (existingPrices || []).map(Number).filter(n => !isNaN(n));
+    // Liga cada bem do acervo já usado (M2) ao preço de mesmo valor
+    const pendentes = (existingAcervo || []).slice();
+    priceSrc = prices.map(function (p) {
+      const k = pendentes.findIndex(a => Math.abs(Number(a.valor) - p) < 0.005);
+      return k >= 0 ? pendentes.splice(k, 1)[0] : null;
+    });
     renderPrices();  // calcula média e preenche avg-input
 
     // Se o valor salvo difere da média calculada, é uma edição manual anterior (M1/M2)

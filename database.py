@@ -1,10 +1,24 @@
 import sqlite3
 import os
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, 'reavaliacao.db')
+
+
+def utc_para_local(valor):
+    """Converte um horário gravado no banco (ISO, em UTC — datetime.utcnow()) para o
+    horário local do servidor (Brasília). Retorna datetime sem fuso, ou None."""
+    if not valor:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(valor))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone().replace(tzinfo=None)
 
 
 def get_db():
@@ -87,6 +101,7 @@ def init_db():
         ('ipca_percentual', 'REAL'),
         ('referencia_preco','TEXT'),
         ('origem',          'TEXT'),
+        ('acervo_ref',      'TEXT'),   # M2: JSON com os bens do acervo (SIGMAS) usados
     ]:
         try:
             conn.execute(f'ALTER TABLE reviews ADD COLUMN {col} {defn}')
@@ -174,6 +189,82 @@ def get_asset(asset_id):
     row = conn.execute("SELECT * FROM assets WHERE id = ?", (asset_id,)).fetchone()
     conn.close()
     return _row_to_dict(row)
+
+
+def get_planilha_table(planilha, status='todos', busca='', limit=200, offset=0):
+    """Linhas de uma planilha com a avaliação (se houver), para a tela do admin.
+    status: 'todos' | 'avaliados' | 'pendentes'. Retorna (linhas, resumo), em que o
+    resumo considera os filtros: total, avaliados, soma do valor contábil e
+    `avaliados_vbr` (dados dos bens avaliados para a soma do VBR, feita na rota)."""
+    where = ['a.planilha = ?']
+    params = [planilha]
+    if status == 'avaliados':
+        where.append('r.asset_id IS NOT NULL')
+    elif status == 'pendentes':
+        where.append('r.asset_id IS NULL')
+    busca = (busca or '').strip()
+    if busca:
+        like = f'%{busca}%'
+        where.append('(a.nrp LIKE ? OR a.material LIKE ? OR a.marca LIKE ? OR a.modelo LIKE ?)')
+        params += [like] * 4
+    where_sql = ' AND '.join(where)
+    conn = get_db()
+    resumo = conn.execute(f"""
+        SELECT COUNT(*) AS total,
+               COUNT(r.asset_id) AS avaliados,
+               COALESCE(SUM(a.valor_contabil), 0) AS soma_contabil
+        FROM assets a LEFT JOIN reviews r ON r.asset_id = a.id
+        WHERE {where_sql}
+    """, params).fetchone()
+    # O VBR depende do FR (calculado em Python), então a soma usa todos os avaliados
+    # do filtro, não só os da página
+    avaliados_vbr = [dict(x) for x in conn.execute(f"""
+        SELECT a.natureza_despesa, a.data_tombamento, r.valor_mercado, r.referencia_preco
+        FROM assets a JOIN reviews r ON r.asset_id = a.id
+        WHERE {where_sql}
+    """, params).fetchall()]
+    rows = conn.execute(f"""
+        SELECT a.id, a.row_index, a.natureza_despesa, a.nrp, a.tipo, a.material, a.marca, a.modelo,
+               a.data_tombamento, a.valor_contabil, a.valor_atual, a.fonte,
+               r.valor_mercado, r.metodologia, r.referencia_preco, r.ipca_percentual,
+               r.observacao, r.screenshot_paths, r.screenshot_path, r.origem, r.updated_at,
+               ur.name AS avaliador, ua.name AS responsavel
+        FROM assets a
+        LEFT JOIN reviews r      ON r.asset_id = a.id
+        LEFT JOIN users ur       ON ur.id = r.user_id
+        LEFT JOIN assignments asg ON asg.asset_id = a.id
+        LEFT JOIN users ua       ON ua.id = asg.user_id
+        WHERE {where_sql}
+        ORDER BY COALESCE(a.fonte, '') , a.row_index
+        LIMIT ? OFFSET ?
+    """, params + [limit, offset]).fetchall()
+    conn.close()
+    linhas = []
+    for row in rows:
+        d = dict(row)
+        if d['screenshot_paths']:
+            d['prints'] = json.loads(d['screenshot_paths'])
+        else:
+            d['prints'] = [d['screenshot_path']] if d['screenshot_path'] else []
+        linhas.append(d)
+    resumo = dict(resumo)
+    resumo['avaliados_vbr'] = avaliados_vbr
+    return linhas, resumo
+
+
+def get_asset_count_by_nd():
+    """{nd (só dígitos): quantidade de bens cadastrados}."""
+    conn = get_db()
+    rows = conn.execute(
+        "SELECT natureza_despesa, COUNT(*) FROM assets GROUP BY natureza_despesa"
+    ).fetchall()
+    conn.close()
+    contagem = {}
+    for nd, qtd in rows:
+        chave = ''.join(ch for ch in str(nd or '') if ch.isdigit())
+        if chave:
+            contagem[chave] = contagem.get(chave, 0) + qtd
+    return contagem
 
 
 def get_distinct_planilhas():
@@ -460,7 +551,7 @@ def get_adjacent_asset_ids(user_id, current_asset_id):
 def save_review(asset_id, user_id, valor_mercado, screenshot_path=None,
                 prices=None, screenshot_paths=None, observacao=None,
                 metodologia='M1', ipca_percentual=None, referencia_preco=None,
-                origem=None, atualizar_grupo=False):
+                origem=None, atualizar_grupo=False, acervo_ref=None):
     """Grava a avaliação e propaga para os idênticos ainda sem avaliação.
     atualizar_grupo=True (ajuste de avaliação já feita): também sobrescreve as
     avaliações dos idênticos atribuídos ao mesmo servidor. Retorna quantas
@@ -469,12 +560,14 @@ def save_review(asset_id, user_id, valor_mercado, screenshot_path=None,
     atualizados = 0
     prices_json = json.dumps(prices) if prices else None
     paths_json  = json.dumps(screenshot_paths) if screenshot_paths else None
+    acervo_json = json.dumps(acervo_ref, ensure_ascii=False) if acervo_ref else None
     conn = get_db()
     conn.execute("""
         INSERT INTO reviews
             (asset_id, user_id, valor_mercado, screenshot_path, prices, screenshot_paths,
-             observacao, metodologia, ipca_percentual, referencia_preco, origem, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             observacao, metodologia, ipca_percentual, referencia_preco, origem, updated_at,
+             acervo_ref)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(asset_id) DO UPDATE SET
             valor_mercado    = excluded.valor_mercado,
             screenshot_path  = excluded.screenshot_path,
@@ -486,9 +579,11 @@ def save_review(asset_id, user_id, valor_mercado, screenshot_path=None,
             referencia_preco = excluded.referencia_preco,
             origem           = excluded.origem,
             user_id          = excluded.user_id,
-            updated_at       = excluded.updated_at
+            updated_at       = excluded.updated_at,
+            acervo_ref       = excluded.acervo_ref
     """, (asset_id, user_id, valor_mercado, screenshot_path, prices_json, paths_json,
-          observacao, metodologia, ipca_percentual, referencia_preco, origem, now))
+          observacao, metodologia, ipca_percentual, referencia_preco, origem, now,
+          acervo_json))
 
     fields = conn.execute(
         "SELECT material, marca, modelo, tipo FROM assets WHERE id = ?", (asset_id,)
@@ -497,14 +592,15 @@ def save_review(asset_id, user_id, valor_mercado, screenshot_path=None,
         conn.execute("""
             INSERT OR IGNORE INTO reviews
                 (asset_id, user_id, valor_mercado, screenshot_path, prices, screenshot_paths,
-                 observacao, metodologia, ipca_percentual, referencia_preco, origem, updated_at)
-            SELECT a.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                 observacao, metodologia, ipca_percentual, referencia_preco, origem, updated_at,
+                 acervo_ref)
+            SELECT a.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
             FROM assets a
             WHERE a.material = ? AND a.marca = ? AND a.modelo = ?
               AND COALESCE(a.tipo, '') = COALESCE(?, '')
               AND a.id != ?
         """, (user_id, valor_mercado, screenshot_path, prices_json, paths_json, observacao,
-              metodologia, ipca_percentual, referencia_preco, origem, now,
+              metodologia, ipca_percentual, referencia_preco, origem, now, acervo_json,
               fields['material'], fields['marca'], fields['modelo'], fields['tipo'], asset_id))
 
         if atualizar_grupo:
@@ -512,7 +608,7 @@ def save_review(asset_id, user_id, valor_mercado, screenshot_path=None,
                 UPDATE reviews SET
                     valor_mercado = ?, screenshot_path = ?, prices = ?, screenshot_paths = ?,
                     observacao = ?, metodologia = ?, ipca_percentual = ?, referencia_preco = ?,
-                    origem = ?, user_id = ?, updated_at = ?
+                    origem = ?, user_id = ?, updated_at = ?, acervo_ref = ?
                 WHERE asset_id IN (
                     SELECT a.id FROM assets a
                     JOIN assignments asg ON a.id = asg.asset_id
@@ -523,7 +619,7 @@ def save_review(asset_id, user_id, valor_mercado, screenshot_path=None,
                   AND updated_at != ?
             """, (valor_mercado, screenshot_path, prices_json, paths_json, observacao,
                   metodologia, ipca_percentual, referencia_preco, origem, user_id, now,
-                  fields['material'], fields['marca'], fields['modelo'], fields['tipo'],
+                  acervo_json, fields['material'], fields['marca'], fields['modelo'], fields['tipo'],
                   user_id, asset_id, now)).rowcount
 
     # Bens avaliados deixam de estar "em avaliação offline"
@@ -562,6 +658,7 @@ def get_review(asset_id):
     if not d:
         return d
     d['prices'] = json.loads(d['prices']) if d.get('prices') else []
+    d['acervo_ref'] = json.loads(d['acervo_ref']) if d.get('acervo_ref') else []
     raw_paths = d.get('screenshot_paths')
     if raw_paths:
         d['screenshot_paths'] = json.loads(raw_paths)
@@ -788,6 +885,7 @@ def get_reviews_for_report(user_id=None):
         rows = conn.execute("""
             SELECT a.nrp, a.planilha, a.material, a.marca, a.modelo, a.tipo,
                    r.valor_mercado, r.metodologia, r.ipca_percentual, r.observacao, r.referencia_preco, r.origem,
+                   r.acervo_ref,
                    r.screenshot_path, r.screenshot_paths, r.user_id, r.updated_at,
                    u.name AS avaliador
             FROM reviews r
@@ -799,6 +897,7 @@ def get_reviews_for_report(user_id=None):
         rows = conn.execute("""
             SELECT a.nrp, a.planilha, a.material, a.marca, a.modelo, a.tipo,
                    r.valor_mercado, r.metodologia, r.ipca_percentual, r.observacao, r.referencia_preco, r.origem,
+                   r.acervo_ref,
                    r.screenshot_path, r.screenshot_paths, r.user_id, r.updated_at,
                    u.name AS avaliador
             FROM reviews r
@@ -812,6 +911,7 @@ def get_reviews_for_report(user_id=None):
     result = []
     for r in rows:
         d = dict(r)
+        d['acervo_ref'] = json.loads(d['acervo_ref']) if d.get('acervo_ref') else []
         raw_paths = d.pop('screenshot_paths')
         single_path = d.pop('screenshot_path')
         if raw_paths:
@@ -1075,10 +1175,10 @@ def insert_sigmas_assets(planilha, itens, admin_id, descricao_log):
                     INSERT OR IGNORE INTO reviews
                         (asset_id, user_id, valor_mercado, screenshot_path, prices,
                          screenshot_paths, observacao, metodologia, ipca_percentual,
-                         referencia_preco, origem, updated_at)
+                         referencia_preco, origem, updated_at, acervo_ref)
                     SELECT ?, user_id, valor_mercado, screenshot_path, prices,
                            screenshot_paths, observacao, metodologia, ipca_percentual,
-                           referencia_preco, origem, ?
+                           referencia_preco, origem, ?, acervo_ref
                     FROM reviews WHERE asset_id = ?
                 """, (asset_id, now, item['origem_asset_id']))
             if acao in ('copiar_avaliacao', 'atribuir') and user_id:

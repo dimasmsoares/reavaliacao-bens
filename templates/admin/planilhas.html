@@ -1,0 +1,236 @@
+{% extends 'base.html' %}
+{% block title %}Planilhas{% endblock %}
+{% block container_class %}container-fluid py-3 px-4{% endblock %}
+
+{% block content %}
+{% macro vbr_cell(l) -%}
+  {%- if l.valor_mercado is none -%}<td class="text-end text-muted">—</td>
+  {%- elif l.vbr is none -%}<td class="text-end text-muted" title="Referência de bem novo, mas sem FR (falta data de tombamento ou vida útil da ND)">—</td>
+  {%- elif l.vbr_com_fr -%}<td class="text-end text-nowrap fw-semibold" title="Bem novo: {{ l.valor_mercado | brl }} × {{ '%.2f' | format(l.fr) | replace('.', ',') }}">{{ l.vbr | brl }}</td>
+  {%- else -%}<td class="text-end text-nowrap fw-semibold" title="{{ 'Bem usado' if l.referencia_preco else 'Sem referência de preço' }}: FR não se aplica (VBR = VMB)">{{ l.vbr | brl }}</td>
+  {%- endif -%}
+{%- endmacro %}
+{% macro pg_url(p) -%}
+  {{ url_for('admin_planilhas', nome=nome, status=status, q=busca or None, page=p) }}
+{%- endmacro %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <h4 class="mb-0 fw-bold"><i class="bi bi-table me-2 text-primary"></i>Planilhas</h4>
+</div>
+
+{% if not planilhas %}
+<div class="alert alert-info">Nenhum bem importado ainda. Importe em
+  <a href="{{ url_for('admin_importar') }}">Importar</a>.</div>
+{% else %}
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-body py-2">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-md-5">
+        <label class="form-label small mb-1" for="sel-planilha">Planilha</label>
+        <select class="form-select form-select-sm" id="sel-planilha" name="nome" onchange="this.form.submit()">
+          {% for p in planilhas %}
+          <option value="{{ p }}" {% if p == nome %}selected{% endif %}>{{ p }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-auto">
+        <label class="form-label small mb-1 d-block">Situação</label>
+        <div class="btn-group btn-group-sm" role="group">
+          {% for val, label in [('todos', 'Todos'), ('avaliados', 'Avaliados'), ('pendentes', 'Pendentes')] %}
+          <input type="radio" class="btn-check" name="status" id="st-{{ val }}" value="{{ val }}"
+                 {% if status == val %}checked{% endif %} onchange="this.form.submit()">
+          <label class="btn btn-outline-primary" for="st-{{ val }}">{{ label }}</label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small mb-1" for="busca">Buscar</label>
+        <div class="input-group input-group-sm">
+          <input type="text" class="form-control" id="busca" name="q" value="{{ busca }}"
+                 placeholder="NRP, material, marca ou modelo">
+          <button class="btn btn-outline-secondary"><i class="bi bi-search"></i></button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% set pct = (resumo.avaliados / resumo.total * 100) | round(1) if resumo.total else 0 %}
+<div class="d-flex flex-wrap gap-4 mb-2 small">
+  <div><span class="text-muted">Bens:</span> <b>{{ resumo.total }}</b></div>
+  <div><span class="text-muted">Avaliados:</span> <b>{{ resumo.avaliados }}</b> <span class="text-muted">({{ pct }}%)</span></div>
+  <div><span class="text-muted">Soma do valor contábil:</span> <b>{{ resumo.soma_contabil | brl }}</b></div>
+  <div><span class="text-muted">Soma do VBR:</span> <b class="text-success">{{ resumo.soma_vbr | brl }}</b>
+    {% if resumo.sem_vbr %}<span class="text-warning" title="Avaliados com referência de bem novo sem FR calculável (sem data de tombamento ou ND sem vida útil): não entram na soma"><i class="bi bi-exclamation-triangle"></i> {{ resumo.sem_vbr }} sem VBR</span>{% endif %}</div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="card-body p-0">
+    <div class="table-responsive" style="max-height: calc(100vh - 300px);">
+    <table class="table table-sm table-hover align-middle mb-0 small">
+      {# Mesma ordem das colunas da planilha Excel #}
+      <thead class="table-light" style="position: sticky; top: 0; z-index: 1;">
+        <tr>
+          <th class="text-nowrap">Natureza de Despesa</th>
+          <th>Material</th>
+          <th>NRP</th>
+          <th>Tipo</th>
+          <th>Marca</th>
+          <th>Modelo</th>
+          <th class="text-nowrap">Data de Tombamento</th>
+          <th class="text-end text-nowrap">Valor Contábil</th>
+          <th class="text-end text-nowrap" title="Valor de mercado. Passe o mouse para ver os detalhes da avaliação">VMB</th>
+          <th class="text-end" title="PUB (Período de Utilização do Bem – decorrido – anos): anos inteiros desde o tombamento até a data-base ({{ data_base.strftime('%d/%m/%Y') }}), limitado à vida útil da ND">PUB</th>
+          <th class="text-end text-nowrap" title="Fator PUB = PUB ÷ vida útil × 10, arredondado">Fator PUB</th>
+          <th class="text-end" title="PVU (Período de Vida Útil – remanescente – anos) = vida útil − PUB">PVU</th>
+          <th class="text-end text-nowrap" title="Fator PVU = 10 − Fator PUB">Fator PVU</th>
+          <th class="text-end" title="Fator de Reavaliação = (4 × EC + 6 × Fator PVU − 3 × Fator PUB) ÷ 100; EC da ND em Configurações">FR</th>
+          <th class="text-end text-nowrap" title="Valor do Bem Reavaliado: VMB × FR quando a referência é bem novo; VMB quando é bem usado. Sempre arredondado para reais inteiros">VBR</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for l in linhas %}
+        <tr {% if l.valor_mercado is none %}class="text-muted"{% endif %}>
+          <td class="font-monospace">{{ l.natureza_despesa or '—' }}</td>
+          <td>{{ l.material | strip_codigo }}</td>
+          <td class="font-monospace text-nowrap">
+            {% if l.prints %}
+            <a href="#" class="ver-prints" title="Ver prints da avaliação"
+               data-nrp="{{ l.nrp }}"
+               data-prints="{{ l.prints | map('string') | map('urlencode') | list | tojson | forceescape }}">{{ l.nrp }}<i class="bi bi-image ms-1"></i></a>
+            {% else %}{{ l.nrp }}{% endif %}
+            {% if l.fonte == 'sigmas' %}<span class="badge text-bg-light border fw-normal" title="Importado do SIGMAS">SIGMAS</span>{% endif %}
+          </td>
+          <td>{{ l.tipo or '' }}</td>
+          <td>{{ l.marca or '—' }}</td>
+          <td>{{ l.modelo or '—' }}</td>
+          <td class="text-nowrap">{{ l.data_tombamento or '—' }}</td>
+          <td class="text-end text-nowrap">{{ l.valor_contabil | brl if l.valor_contabil is not none else '—' }}</td>
+          {% if l.valor_mercado is not none %}
+          <td class="text-end text-nowrap">
+            <span class="vmb-info fw-semibold text-success text-decoration-underline" style="text-decoration-style:dotted!important;cursor:help" tabindex="0"
+                  data-metodologia="{{ metodologia_labels.get(l.metodologia or 'M1', l.metodologia) }}"
+                  data-ipca="{{ '%.2f' | format(l.ipca_percentual) | replace('.', ',') if l.ipca_percentual is not none else '' }}"
+                  data-referencia="{{ REFERENCIA_PRECO_LABELS.get(l.referencia_preco, '') if l.referencia_preco else '' }}"
+                  data-avaliador="{{ l.avaliador or '—' }}"
+                  data-data="{{ l.updated_at | data_br }}"
+                  data-origem="{{ 'Pacote offline' if l.origem == 'offline' else '' }}"
+                  data-valor-atual="{{ l.valor_atual | brl if l.valor_atual is not none else '' }}"
+                  data-obs="{{ l.observacao or '' }}">{{ l.valor_mercado | brl }}</span>
+          </td>
+          {% else %}
+          <td class="text-end">
+            <span class="badge text-bg-warning fw-normal"
+                  title="{% if l.responsavel %}Atribuído a {{ l.responsavel }}{% else %}Não distribuído{% endif %}">Pendente</span>
+          </td>
+          {% endif %}
+          {# FR não usado (avaliado com referência de bem usado ou sem referência): valores riscados #}
+          {% set riscar = ' text-decoration-line-through text-muted' if (l.valor_mercado is not none and not l.vbr_com_fr) else '' %}
+          {% set nota = ' · FR não se aplica: VBR = VMB' if riscar else '' %}
+          {% if l.pub is none %}
+          <td colspan="5" class="text-center text-muted small" title="Sem data de tombamento">sem data de tombamento</td>
+          {{ vbr_cell(l) }}
+          {% elif not l.vida_util %}
+          <td class="text-end{{ riscar }}" title="Anos de uso (ND sem vida útil em Configurações){{ nota }}">{{ l.pub }}</td>
+          <td colspan="4" class="text-center text-muted small" title="Cadastre a vida útil desta ND em Configurações">ND sem vida útil</td>
+          {{ vbr_cell(l) }}
+          {% else %}
+          <td class="text-end{{ riscar }}" title="Vida útil da ND: {{ l.vida_util }} anos{{ nota }}">{{ l.pub }}</td>
+          <td class="text-end{{ riscar }}" title="{{ l.pub }} ÷ {{ l.vida_util }} × 10{{ nota }}">{{ l.fator_pub }}</td>
+          <td class="text-end{{ riscar }}" title="{{ l.vida_util }} − {{ l.pub }}{{ nota }}">{{ l.pvu }}</td>
+          <td class="text-end{{ riscar }}" title="10 − {{ l.fator_pub }}{{ nota }}">{{ l.fator_pvu }}</td>
+          <td class="text-end text-nowrap{{ riscar }}" title="(4 × {{ l.ec }} + 6 × {{ l.fator_pvu }} − 3 × {{ l.fator_pub }}) ÷ 100 · EC = {{ l.ec }}{{ nota }}">{{ '%.2f' | format(l.fr) | replace('.', ',') }}</td>
+          {{ vbr_cell(l) }}
+          {% endif %}
+        </tr>
+        {% else %}
+        <tr><td colspan="15" class="text-center text-muted py-3">Nenhum bem encontrado.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+  {% if paginas > 1 %}
+  <div class="card-footer bg-white d-flex justify-content-between align-items-center small">
+    <span class="text-muted">Página {{ page }} de {{ paginas }} · {{ resumo.total }} bens</span>
+    <div class="btn-group btn-group-sm">
+      <a class="btn btn-outline-secondary {% if page <= 1 %}disabled{% endif %}" href="{{ pg_url(1) }}" title="Primeira"><i class="bi bi-chevron-double-left"></i></a>
+      <a class="btn btn-outline-secondary {% if page <= 1 %}disabled{% endif %}" href="{{ pg_url(page - 1) }}"><i class="bi bi-chevron-left"></i> Anterior</a>
+      <a class="btn btn-outline-secondary {% if page >= paginas %}disabled{% endif %}" href="{{ pg_url(page + 1) }}">Próxima <i class="bi bi-chevron-right"></i></a>
+      <a class="btn btn-outline-secondary {% if page >= paginas %}disabled{% endif %}" href="{{ pg_url(paginas) }}" title="Última"><i class="bi bi-chevron-double-right"></i></a>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+{# Prints do bem (abre ao clicar no NRP) #}
+<div class="modal fade" id="modal-prints" tabindex="-1">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title"><i class="bi bi-image me-1"></i>Prints da avaliação — NRP <span id="prints-nrp"></span></h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body bg-body-secondary" id="prints-body"></div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  // Detalhes da avaliação ao passar o mouse no VMB (montados com textContent: sem HTML do usuário)
+  function linha(rotulo, valor) {
+    const div = document.createElement('div');
+    const b = document.createElement('b');
+    b.textContent = rotulo + ': ';
+    div.appendChild(b);
+    div.appendChild(document.createTextNode(valor));
+    return div;
+  }
+  document.querySelectorAll('.vmb-info').forEach(function (el) {
+    const d = el.dataset;
+    const box = document.createElement('div');
+    box.className = 'text-start';
+    box.appendChild(linha('Metodologia', d.metodologia + (d.ipca ? ` (IPCA ${d.ipca}%)` : '')));
+    if (d.referencia) box.appendChild(linha('Referência', d.referencia));
+    box.appendChild(linha('Avaliador', d.avaliador));
+    box.appendChild(linha('Data', d.data));
+    if (d.origem) box.appendChild(linha('Origem', d.origem));
+    if (d.valorAtual) box.appendChild(linha('Valor atual', d.valorAtual));
+    if (d.obs) box.appendChild(linha('Observação', d.obs));
+    new bootstrap.Tooltip(el, { title: box, html: true, placement: 'left', customClass: 'tooltip-vmb' });
+  });
+
+  // Prints ao clicar no NRP
+  const modalEl = document.getElementById('modal-prints');
+  if (!modalEl) return;
+  const body = document.getElementById('prints-body');
+  document.querySelectorAll('.ver-prints').forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      document.getElementById('prints-nrp').textContent = a.dataset.nrp;
+      body.innerHTML = '';
+      JSON.parse(a.dataset.prints).forEach(function (p, i) {
+        const url = '/screenshots/' + p;
+        const fig = document.createElement('figure');
+        fig.className = 'mb-3 text-center';
+        const link = document.createElement('a');
+        link.href = url; link.target = '_blank'; link.title = 'Abrir em nova aba';
+        const img = document.createElement('img');
+        img.src = url; img.alt = 'Print ' + (i + 1); img.loading = 'lazy';
+        img.className = 'img-fluid rounded border bg-white';
+        link.appendChild(img);
+        const cap = document.createElement('figcaption');
+        cap.className = 'small text-muted mt-1';
+        cap.textContent = 'Print ' + (i + 1);
+        fig.appendChild(link); fig.appendChild(cap);
+        body.appendChild(fig);
+      });
+      bootstrap.Modal.getOrCreateInstance(modalEl).show();
+    });
+  });
+})();
+</script>
+{% endblock %}

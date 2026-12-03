@@ -118,8 +118,8 @@
               {% set pct = (p.reviewed / p.total * 100) | round(1) if p.total > 0 else 0 %}
               {% set unicos = unique_counts.get(p.planilha, p.total) %}
               <tr>
-                <td title="{{ p.planilha }}">
-                  <div class="lh-sm">{{ p.planilha | planilha_curta }}</div>
+                <td title="{{ p.planilha }} — clique para ver a tabela">
+                  <div class="lh-sm"><a href="{{ url_for('admin_planilhas', nome=p.planilha) }}" class="text-decoration-none">{{ p.planilha | planilha_curta }}</a></div>
                   {% if ' - ' in p.planilha %}
                   <small class="text-muted">{{ p.planilha.split(' - ', 1)[0] }}</small>
                   {% endif %}

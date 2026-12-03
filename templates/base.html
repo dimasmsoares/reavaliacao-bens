@@ -22,6 +22,10 @@
            class="btn btn-outline-light btn-sm {% if request.endpoint == 'admin_dashboard' %}active{% endif %}">
           <i class="bi bi-speedometer2"></i> Dashboard
         </a>
+        <a href="{{ url_for('admin_planilhas') }}"
+           class="btn btn-outline-light btn-sm {% if request.endpoint == 'admin_planilhas' %}active{% endif %}">
+          <i class="bi bi-table"></i> Planilhas
+        </a>
         <a href="{{ url_for('admin_usuarios') }}"
            class="btn btn-outline-light btn-sm {% if 'usuario' in request.endpoint %}active{% endif %}">
           <i class="bi bi-people"></i> Servidores
@@ -33,6 +37,10 @@
         <a href="{{ url_for('admin_importar') }}"
            class="btn btn-outline-light btn-sm {% if request.endpoint and request.endpoint.startswith(('admin_importar', 'admin_sigmas')) %}active{% endif %}">
           <i class="bi bi-database-down"></i> Importar
+        </a>
+        <a href="{{ url_for('admin_configuracoes') }}"
+           class="btn btn-outline-light btn-sm {% if request.endpoint == 'admin_configuracoes' %}active{% endif %}">
+          <i class="bi bi-gear"></i> Configurações
         </a>
       {% else %}
         <span class="navbar-text text-white-50 small me-1">

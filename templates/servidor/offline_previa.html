@@ -35,7 +35,7 @@
       </span>
       {% endif %}
     </div>
-    <div class="small text-muted">Pacote gerado em {{ preview.gerado_em | data_br }}.</div>
+    <div class="small text-muted">Pacote gerado em {{ preview.gerado_em | data_br(utc=False) }}.</div>
 
     {% if preview.file_warnings %}
     <div class="alert alert-warning small py-2 mt-3 mb-0">

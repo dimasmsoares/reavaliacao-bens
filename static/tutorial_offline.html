@@ -237,7 +237,7 @@
     <tr><td><b>M1</b> – Pesquisa de mercado</td>
         <td>De 1 a 5 preços encontrados na internet, e os prints da pesquisa (veja o passo 5).</td></tr>
     <tr><td><b>M2</b> – Acervo patrimonial</td>
-        <td>Igual à M1, com preços obtidos em acervos patrimoniais de referência.</td></tr>
+        <td>Preços de bens novos obtidos no acervo patrimonial. A referência é sempre <b>Bem novo equivalente</b> e não precisa de prints. (No sistema, com acesso à rede, a M2 consulta o acervo do SIGMAS automaticamente.)</td></tr>
     <tr><td><b>M3</b> – Correção pelo IPCA</td>
         <td>Só escolha <b>M3</b>. Não precisa de preços nem de prints: o sistema busca o IPCA e
             calcula o valor na hora de importar. Só funciona se o bem tiver valor contábil e data de
@@ -251,10 +251,10 @@
         Se apagar o que digitou, o sistema usará a média dos preços na importação.</li>
   </ul>
 
-  <h3>Referência do valor <span class="muted" style="font-weight:400">(obrigatória em M1/M2)</span></h3>
+  <h3>Referência do valor <span class="muted" style="font-weight:400">(obrigatória em M1)</span></h3>
   <p>Escolha na lista de onde vem o preço encontrado: <b>Bem usado idêntico</b>,
      <b>Bem usado com similar potencial de serviço</b> ou <b>Bem novo equivalente</b>.
-     Sem ela, a linha não é importada.</p>
+     Sem ela, a linha não é importada. Na M2 é sempre <b>Bem novo equivalente</b>.</p>
 
   <h3>Ajudas para pesquisar</h3>
   <ul>
@@ -274,7 +274,7 @@
 <section id="prints">
   <h2><span class="n">5</span> Salvar os prints</h2>
   <p>
-    Para cada grupo avaliado com M1 ou M2, salve <b>2 ou 3 prints</b> da pesquisa (anúncios com o preço
+    Para cada grupo avaliado com M1, salve <b>2 ou 3 prints</b> da pesquisa (anúncios com o preço
     visível) <b>dentro da pasta do grupo</b>, em <code>prints/</code>. O nome dos arquivos não importa.
   </p>
   <div class="tree">prints/
@@ -399,7 +399,7 @@
   <ul class="checklist">
     <li>Extraí o <code>.zip</code> antes de abrir a planilha.</li>
     <li>Preenchi só as colunas amarelas, com a metodologia escolhida na lista.</li>
-    <li>M1/M2: informei os preços e salvei 2 ou 3 prints na pasta de cada grupo.</li>
+    <li>M1: informei os preços e salvei 2 ou 3 prints na pasta de cada grupo. M2: informei os preços.</li>
     <li>M3: só escolhi “M3”.</li>
     <li>Salvei a planilha (<code>.xlsx</code>, mesmo nome) e fechei o Excel.</li>
     <li>Compactei a <b>pasta inteira</b> e enviei em <b>Offline › Importar avaliações</b>.</li>

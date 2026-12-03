@@ -30,7 +30,7 @@
   <span>
     <i class="bi bi-cloud-arrow-down me-1"></i>
     <strong>{{ offline.assets }}</strong> bem(ns) pendente(s) em <strong>avaliação offline</strong>
-    (pacote baixado em {{ offline.since[:10] | data_br }}). Eles ficam reservados para este
+    (pacote baixado em {{ offline.since | data_br(so_data=True) }}). Eles ficam reservados para este
     servidor: a distribuição balanceada, "desfazer distribuição" e "redistribuir" não os movem.
   </span>
   <form method="post" action="{{ url_for('admin_offline_liberar', user_id=user.id) }}"
@@ -115,7 +115,7 @@
             <td><small class="text-muted">{{ a.observacao or '' }}</small></td>
             <td class="text-nowrap">
               {% if a.reviewed_at %}
-                <small class="text-muted">{{ a.reviewed_at[:10] }}</small>
+                <small class="text-muted">{{ a.reviewed_at | data_br(so_data=True) }}</small>
               {% endif %}
             </td>
             <td>

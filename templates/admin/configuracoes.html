@@ -1,0 +1,133 @@
+{% extends 'base.html' %}
+{% block title %}Configurações{% endblock %}
+{% block container_class %}container-fluid py-3 px-4{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+  <h4 class="mb-0 fw-bold"><i class="bi bi-gear me-2 text-primary"></i>Configurações</h4>
+</div>
+
+<form method="post" id="form-config">
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-body">
+    <h6 class="fw-semibold mb-2">Data-base do cálculo de PUB e PVU</h6>
+    <p class="small text-muted mb-2">
+      PUB = anos inteiros entre a data de tombamento e esta data, limitado à vida útil da ND ·
+      PVU = vida útil − PUB · Fator PUB = PUB ÷ vida útil × 10, arredondado · Fator PVU = 10 − Fator PUB.
+      FR = (4 × EC + 6 × Fator PVU − 3 × Fator PUB) ÷ 100, com o EC (Estado de Conservação) da ND.
+      Ex.: computador com vida útil de 5 anos e 2 anos de uso: PUB 2, PVU 3, Fator PUB 4, Fator PVU 6 e,
+      com EC 8, FR = (32 + 36 − 12) ÷ 100 = 0,56.
+      Deixe a data em branco para usar sempre a data de hoje.
+    </p>
+    <div class="d-flex align-items-center gap-2" style="max-width: 26rem;">
+      <input type="date" class="form-control form-control-sm" name="data_base" id="data_base"
+             value="{{ data_base.isoformat() if data_base else '' }}">
+      <button type="button" class="btn btn-outline-secondary btn-sm text-nowrap"
+              onclick="document.getElementById('data_base').value=''">Usar hoje</button>
+    </div>
+    <div class="form-text">
+      {% if data_base %}Em uso: <b>{{ data_base.strftime('%d/%m/%Y') }}</b>.
+      {% else %}Em uso: <b>data de hoje</b> ({{ hoje.strftime('%d/%m/%Y') }}).{% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-body">
+    <h6 class="fw-semibold mb-2">M2 – Acervo patrimonial: consultar bens tombados a partir de</h6>
+    <p class="small text-muted mb-2">
+      Ao escolher a M2, a tela de avaliação consulta no SIGMAS os bens tombados a partir
+      desta data com o mesmo nome de material (em qualquer ND, mesmo com outro código), marca e modelo;
+      se não houver, traz os de mesmo nome de material.
+      Deixe em branco para usar sempre os últimos 12 meses.
+    </p>
+    <div class="d-flex align-items-center gap-2" style="max-width: 26rem;">
+      <input type="date" class="form-control form-control-sm" name="m2_tombamento_de" id="m2_tombamento_de"
+             value="{{ m2_de.isoformat() if m2_de else '' }}">
+      <button type="button" class="btn btn-outline-secondary btn-sm text-nowrap"
+              onclick="document.getElementById('m2_tombamento_de').value=''">Últimos 12 meses</button>
+    </div>
+    <div class="form-text">
+      {% if m2_de %}Em uso: a partir de <b>{{ m2_de.strftime('%d/%m/%Y') }}</b>.
+      {% else %}Em uso: <b>últimos 12 meses</b> (hoje, a partir de {{ m2_de_padrao.strftime('%d/%m/%Y') }}).{% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span class="fw-semibold"><i class="bi bi-table me-1 text-primary"></i>Parâmetros por Natureza de Despesa</span>
+    <div class="form-check form-switch mb-0 small">
+      <input class="form-check-input" type="checkbox" id="so-sistema" onchange="filtrarNds()">
+      <label class="form-check-label" for="so-sistema">Só NDs com bens no sistema</label>
+    </div>
+  </div>
+  <div class="card-body pt-0">
+    {% if nds %}
+    <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Natureza de Despesa</th>
+          <th>Descrição</th>
+          <th class="text-end" title="Bens desta ND já cadastrados no sistema">Bens no sistema</th>
+          <th style="width:9rem">Vida útil (anos)</th>
+          <th style="width:7rem" title="Estado de Conservação usado no FR (0 a 10; padrão {{ ec_padrao }})">EC</th>
+          <th style="width:9rem">Valor residual (%)</th>
+          <th class="text-center" style="width:5rem">Ativo</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in nds %}
+        {% set qtd = bens_por_nd.get(r.nd, 0) %}
+        <tr class="linha-nd" data-qtd="{{ qtd }}">
+          <td class="font-monospace">{{ r.nd }}</td>
+          <td class="small">{{ r.descricao }}</td>
+          <td class="text-end small {% if not qtd %}text-muted{% endif %}">{{ '{:,}'.format(qtd).replace(',', '.') if qtd else '—' }}</td>
+          <td>
+            <input type="number" class="form-control form-control-sm text-end" name="vida_util_{{ r.nd }}"
+                   value="{{ r.vida_util }}" min="1" max="100" step="1" required>
+          </td>
+          <td>
+            <input type="number" class="form-control form-control-sm text-end" name="ec_{{ r.nd }}"
+                   value="{{ r.ec if r.ec is not none else ec_padrao }}" min="0" max="10" step="1" required>
+          </td>
+          <td>
+            <input type="number" class="form-control form-control-sm text-end" name="valor_residual_{{ r.nd }}"
+                   value="{{ '%g' | format(r.valor_residual) if r.valor_residual is not none else '' }}"
+                   min="0" max="100" step="0.01">
+          </td>
+          <td class="text-center">
+            <input class="form-check-input" type="checkbox" name="ativo_{{ r.nd }}" value="1"
+                   {% if r.ativo %}checked{% endif %} title="Ativo">
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p class="text-muted small mb-0">
+      Tabela vazia. Coloque o arquivo <code>Tabela ND.xlsx</code> na pasta do sistema e reinicie para carregá-la.
+    </p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="d-flex justify-content-end gap-2 mt-3">
+  <a href="{{ url_for('admin_configuracoes') }}" class="btn btn-outline-secondary">Descartar alterações</a>
+  <button class="btn btn-success"><i class="bi bi-check-lg me-1"></i>Salvar configurações</button>
+</div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filtrarNds() {
+  const so = document.getElementById('so-sistema').checked;
+  document.querySelectorAll('.linha-nd').forEach(tr => {
+    tr.classList.toggle('d-none', so && tr.dataset.qtd === '0');
+  });
+}
+</script>
+{% endblock %}
