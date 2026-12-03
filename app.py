@@ -453,9 +453,11 @@ def avaliar():
     asset = db.get_next_pending_asset(session['user_id'])
     if asset:
         return redirect(url_for('avaliar_bem', asset_id=asset['id']))
-    # Todos concluídos
+    # Todos concluídos: o servidor pode reabrir qualquer bem para ajustar
     progress = db.get_user_progress(session['user_id'])
+    meus_bens = db.get_assets_for_user(session['user_id'])
     return render_template('servidor/avaliar.html',
+                           primeiro_bem_id=meus_bens[0]['id'] if meus_bens else None,
                            asset=None,
                            review=None,
                            progress=progress,
@@ -566,14 +568,25 @@ def avaliar_bem(asset_id):
 
         all_paths = keep_paths + new_paths
         observacao = request.form.get('observacao', '').strip() or None
-        db.save_review(asset_id, session['user_id'], valor,
-                       screenshot_path=all_paths[0] if all_paths else None,
-                       prices=prices,
-                       screenshot_paths=all_paths if all_paths else None,
-                       observacao=observacao,
-                       metodologia=metodologia,
-                       ipca_percentual=ipca_percentual,
-                       referencia_preco=referencia_preco)
+        # Ajuste de avaliação já feita (bem reaberto pelo servidor)
+        ajuste = db.get_review(asset_id) is not None
+        atualizar_grupo = ajuste and request.form.get('aplicar_grupo') == '1'
+        atualizados = db.save_review(asset_id, session['user_id'], valor,
+                                     screenshot_path=all_paths[0] if all_paths else None,
+                                     prices=prices,
+                                     screenshot_paths=all_paths if all_paths else None,
+                                     observacao=observacao,
+                                     metodologia=metodologia,
+                                     ipca_percentual=ipca_percentual,
+                                     referencia_preco=referencia_preco,
+                                     atualizar_grupo=atualizar_grupo)
+        if ajuste:
+            # Ajuste: permanece no bem, para o servidor conferir o que salvou
+            msg = 'Ajustes salvos.'
+            if atualizados:
+                msg += f' Aplicados também a {atualizados} bem(ns) idêntico(s).'
+            flash(msg, 'success')
+            return redirect(url_for('avaliar_bem', asset_id=asset_id))
         flash('Avaliação salva!', 'success')
 
         next_asset = db.get_next_pending_asset(session['user_id'])

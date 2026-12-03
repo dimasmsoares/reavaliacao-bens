@@ -14,6 +14,12 @@
     <i class="bi bi-check-circle-fill display-1 text-success"></i>
     <h4 class="mt-3 text-success">Parabéns! Todos os bens foram avaliados.</h4>
     <p class="text-muted">{{ progress.reviewed }} / {{ progress.total }} bens concluídos.</p>
+    {% if primeiro_bem_id %}
+    <a href="{{ url_for('avaliar_bem', asset_id=primeiro_bem_id) }}" class="btn btn-outline-primary mt-2">
+      <i class="bi bi-pencil-square me-1"></i> Reabrir avaliações para ajustes
+    </a>
+    <p class="small text-muted mt-2 mb-0">Escolha o bem na lista à esquerda, altere o que for preciso e salve.</p>
+    {% endif %}
   {% endif %}
 </div>
 {% else %}
@@ -106,6 +112,14 @@
         </div>
       </div>
     </div>
+
+    {% if review %}
+    <div class="alert alert-success py-2 mb-3">
+      <i class="bi bi-pencil-square me-1"></i>
+      Este bem já foi avaliado. Para ajustar, altere os campos abaixo e clique em <strong>Salvar ajustes</strong>.
+      Para começar do zero, use <strong>Refazer</strong>.
+    </div>
+    {% endif %}
 
     {% if in_offline %}
     <div class="alert alert-warning py-2 mb-3">
@@ -317,6 +331,18 @@
                   placeholder="Ex: produto descontinuado, preços muito variáveis…">{{ review.observacao if review and review.observacao else '' }}</textarea>
       </div>
 
+      {% if review and group_reviewed_count > 1 %}
+      <div class="form-check mt-3">
+        <input class="form-check-input" type="checkbox" name="aplicar_grupo" value="1"
+               id="aplicar-grupo" checked>
+        <label class="form-check-label" for="aplicar-grupo">
+          Aplicar os ajustes também aos outros <strong>{{ group_reviewed_count - 1 }}</strong>
+          bem(ns) idêntico(s) já avaliados
+        </label>
+        <div class="form-text">Desmarcado, só este bem (NRP {{ asset.nrp }}) é alterado.</div>
+      </div>
+      {% endif %}
+
       {# Navegação #}
       <div class="d-flex gap-2 mt-4 pt-3 border-top flex-wrap">
         {% if prev_id %}
@@ -340,8 +366,8 @@
         <button type="submit" class="btn btn-success fw-semibold px-4
                 {% if not next_in_order_id %}ms-auto{% endif %}" id="btn-salvar">
           <i class="bi bi-check-lg me-1"></i>
-          {% if next_pending_id %}Salvar e Próximo{% else %}Salvar{% endif %}
-          <i class="bi bi-arrow-right ms-1"></i>
+          {% if review %}Salvar ajustes{% elif next_pending_id %}Salvar e Próximo{% else %}Salvar{% endif %}
+          {% if not review %}<i class="bi bi-arrow-right ms-1"></i>{% endif %}
         </button>
       </div>
     </form>

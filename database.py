@@ -460,8 +460,13 @@ def get_adjacent_asset_ids(user_id, current_asset_id):
 def save_review(asset_id, user_id, valor_mercado, screenshot_path=None,
                 prices=None, screenshot_paths=None, observacao=None,
                 metodologia='M1', ipca_percentual=None, referencia_preco=None,
-                origem=None):
+                origem=None, atualizar_grupo=False):
+    """Grava a avaliação e propaga para os idênticos ainda sem avaliação.
+    atualizar_grupo=True (ajuste de avaliação já feita): também sobrescreve as
+    avaliações dos idênticos atribuídos ao mesmo servidor. Retorna quantas
+    avaliações de outros bens foram sobrescritas."""
     now = datetime.utcnow().isoformat()
+    atualizados = 0
     prices_json = json.dumps(prices) if prices else None
     paths_json  = json.dumps(screenshot_paths) if screenshot_paths else None
     conn = get_db()
@@ -502,12 +507,32 @@ def save_review(asset_id, user_id, valor_mercado, screenshot_path=None,
               metodologia, ipca_percentual, referencia_preco, origem, now,
               fields['material'], fields['marca'], fields['modelo'], fields['tipo'], asset_id))
 
+        if atualizar_grupo:
+            atualizados = conn.execute("""
+                UPDATE reviews SET
+                    valor_mercado = ?, screenshot_path = ?, prices = ?, screenshot_paths = ?,
+                    observacao = ?, metodologia = ?, ipca_percentual = ?, referencia_preco = ?,
+                    origem = ?, user_id = ?, updated_at = ?
+                WHERE asset_id IN (
+                    SELECT a.id FROM assets a
+                    JOIN assignments asg ON a.id = asg.asset_id
+                    WHERE a.material = ? AND a.marca = ? AND a.modelo = ?
+                      AND COALESCE(a.tipo, '') = COALESCE(?, '')
+                      AND asg.user_id = ? AND a.id != ?
+                )
+                  AND updated_at != ?
+            """, (valor_mercado, screenshot_path, prices_json, paths_json, observacao,
+                  metodologia, ipca_percentual, referencia_preco, origem, user_id, now,
+                  fields['material'], fields['marca'], fields['modelo'], fields['tipo'],
+                  user_id, asset_id, now)).rowcount
+
     # Bens avaliados deixam de estar "em avaliação offline"
     conn.execute(
         "DELETE FROM offline_checkouts WHERE asset_id IN (SELECT asset_id FROM reviews)"
     )
     conn.commit()
     conn.close()
+    return atualizados
 
 
 def get_group_size(asset_id):
