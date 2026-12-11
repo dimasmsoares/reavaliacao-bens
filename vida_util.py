@@ -274,6 +274,16 @@ def calcular_vbr(vmb, fr, referencia):
 
 # ── M2: data inicial da consulta ao acervo do SIGMAS ─────────────────────────
 
+def portaria_titulo():
+    """Título da portaria da comissão de reavaliação ('' se não informado)."""
+    return get_config('portaria_titulo', '')
+
+
+def processo_comissao():
+    """Número do processo da comissão de reavaliação ('' se não informado)."""
+    return get_config('processo_comissao', '')
+
+
 def m2_tombamento_de_configurada():
     """Data gravada em Configurações (date) ou None (= últimos 12 meses)."""
     valor = get_config('m2_tombamento_de')

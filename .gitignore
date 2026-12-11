@@ -26,3 +26,6 @@ Thumbs.db
 
 # Logs do servidor de desenvolvimento
 *.log
+
+# Planilhas extraídas do SIGMAS (geradas pela tela Importar > SIGMAS)
+planilhas_sigmas/

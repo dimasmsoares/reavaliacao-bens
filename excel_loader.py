@@ -1,6 +1,8 @@
 import os
+from collections import Counter
+
 import openpyxl
-from database import get_db
+from database import get_db, chave_agregacao, get_agregacao_counts
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PLANILHAS_DIR = os.path.join(BASE_DIR, 'planilhas_excel')
@@ -64,6 +66,21 @@ def _to_float(v):
         return None
 
 
+def row_to_asset(row):
+    """Linha da planilha (tupla de valores) -> dict com os campos do bem."""
+    return {
+        'natureza_despesa': _normalize(row[COL_NATUREZA - 1]),
+        'material': _normalize(row[COL_MATERIAL - 1]),
+        'nrp': _normalize(row[COL_NRP - 1]),
+        'tipo': _normalize(row[COL_TIPO - 1]),
+        'marca': _normalize(row[COL_MARCA - 1]),
+        'modelo': _normalize(row[COL_MODELO - 1]),
+        'data_tombamento': _normalize(row[COL_DATA_TOMB - 1]),
+        'valor_contabil': _to_float(row[COL_VAL_CONT - 1]),
+        'valor_atual': _to_float(row[COL_VAL_ATUAL - 1]),
+    }
+
+
 def _count_for_planilha(conn, planilha):
     """Bens que vieram desta planilha (os importados do SIGMAS para o mesmo
     agrupamento não contam: a planilha ainda pode trazer as agregações)."""
@@ -118,7 +135,8 @@ def planilhas_status():
 def load_excel_file(fname):
     """Importa uma planilha. Retorna {'status': 'ok'|'ja_importada'|'sem_dados'|'erro',
     'inseridos': n, 'ignorados': n, 'erro': msg}. Bens principais cujo NRP já
-    existe (ex.: importado do SIGMAS) não são duplicados."""
+    existe (ex.: importado do SIGMAS) não são duplicados, nem as agregações já
+    cadastradas (mesmo NRP+material+marca+modelo, uma por repetida)."""
     if fname not in list_planilha_files():
         return {'status': 'erro', 'inseridos': 0, 'ignorados': 0,
                 'erro': 'Planilha não encontrada.'}
@@ -142,10 +160,16 @@ def load_excel_file(fname):
     conn = get_db()
     principal_nrps = {r[0] for r in conn.execute(
         "SELECT nrp FROM assets WHERE tipo IS NULL")}
+    # agregações já cadastradas (ex.: extraídas do SIGMAS), uma por repetida
+    agregacoes = Counter(get_agregacao_counts(conn))
     count_file = ignorados = 0
     for row_idx, row in rows:
-        if _normalize(row[COL_TIPO - 1]) is None \
-                and _normalize(row[COL_NRP - 1]) in principal_nrps:
+        b = row_to_asset(row)
+        if b['tipo'] is None and b['nrp'] in principal_nrps:
+            ignorados += 1
+            continue
+        if b['tipo'] is not None and agregacoes[chave_agregacao(b)] > 0:
+            agregacoes[chave_agregacao(b)] -= 1
             ignorados += 1
             continue
         conn.execute("""
@@ -153,19 +177,9 @@ def load_excel_file(fname):
                 (planilha, row_index, natureza_despesa, material, nrp, tipo,
                  marca, modelo, data_tombamento, valor_contabil, valor_atual)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (
-            planilha,
-            row_idx,
-            _normalize(row[COL_NATUREZA - 1]),
-            _normalize(row[COL_MATERIAL - 1]),
-            _normalize(row[COL_NRP - 1]),
-            _normalize(row[COL_TIPO - 1]),
-            _normalize(row[COL_MARCA - 1]),
-            _normalize(row[COL_MODELO - 1]),
-            _normalize(row[COL_DATA_TOMB - 1]),
-            _to_float(row[COL_VAL_CONT - 1]),
-            _to_float(row[COL_VAL_ATUAL - 1]),
-        ))
+        """, (planilha, row_idx, b['natureza_despesa'], b['material'], b['nrp'], b['tipo'],
+              b['marca'], b['modelo'], b['data_tombamento'], b['valor_contabil'],
+              b['valor_atual']))
         count_file += 1
     conn.commit()
     conn.close()

@@ -10,20 +10,39 @@
   'livre':            ('secondary', 'bi-plus-circle'),
 } %}
 {% set LIMITE = 300 %}
+        {% macro colunas(b) %}
+          <td class="font-monospace">{{ b.nrp }}</td>
+          <td>{{ b.tipo or '' }}</td>
+          <td>{{ b.material | strip_codigo }}</td>
+          <td>{{ b.marca or '—' }}</td>
+          <td>{{ b.modelo or '—' }}</td>
+          <td>{{ b.data_tombamento or '—' }}</td>
+          <td class="text-end text-nowrap">{{ b.valor_contabil | brl }}</td>
+          <td class="text-end text-nowrap">{{ b.valor_atual | brl }}</td>
+        {% endmacro %}
 {% set n_novos = previa.novos | length %}
-{% set data_corte = previa.tombamento_ate.strftime('%d/%m/%Y') %}
+{% set ex = previa.extracao %}
+{% set n_remover = previa.remover | length %}
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
   <h4 class="mb-0 fw-bold"><i class="bi bi-list-check me-2 text-primary"></i>Prévia — ND {{ previa.nd }}</h4>
-  <a href="{{ url_for('admin_sigmas', tombamento_ate=previa.tombamento_ate.isoformat()) }}"
-     class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Voltar</a>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('admin_sigmas_planilha', nd=previa.nd) }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-file-earmark-excel me-1"></i>{{ ex.arquivo }}</a>
+    <a href="{{ url_for('admin_sigmas') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Voltar</a>
+  </div>
 </div>
 
 <div class="card border-0 shadow-sm mb-3">
   <div class="card-body">
+    <p class="small text-muted mb-2">
+      Extraído do SIGMAS em {{ ex.extraido_em_dt.strftime('%d/%m/%Y %H:%M') }}{% if ex.servidor %} por {{ ex.servidor }}{% if ex.ponto %} ({{ ex.ponto }}){% endif %}{% endif %}
+      {% if ex.tombamento_ate_dt %}· tombados até {{ ex.tombamento_ate_dt.strftime('%d/%m/%Y') }}{% endif %}.
+      Para atualizar, extraia de novo na tela anterior.
+    </p>
     <p class="mb-2">
-      <b>{{ previa.total_sigmas }}</b> bem(ns) {{ situacao }} tombados até {{ data_corte }} no SIGMAS:
+      <b>{{ previa.total_sigmas }}</b> registro(s) {{ situacao }} no SIGMAS (bens principais e agregações):
       <b>{{ previa.existentes }}</b> já no sistema (não serão alterados) e
-      <b>{{ n_novos }}</b> novo(s).
+      <b>{{ n_novos }}</b> novo(s){% if previa.novos_agregacoes %}, dos quais {{ previa.novos_agregacoes }} agregação(ões){% endif %}.
     </p>
     <div class="d-flex flex-wrap gap-2 mb-2">
       {% for key, label in status_labels.items() %}
@@ -38,26 +57,26 @@
     {% if previa.sem_grupo_completo %}
     <div class="small text-muted">{{ previa.sem_grupo_completo }} bem(ns) novo(s) sem material, marca ou modelo: serão avaliados individualmente.</div>
     {% endif %}
-    {% if previa.fora_sigmas %}
-    <div class="alert alert-warning small py-2 mt-2 mb-0">
-      <i class="bi bi-exclamation-triangle me-1"></i>
-      {{ previa.fora_sigmas }} bem(ns) desta ND que já estão no sistema não aparecem nesta consulta
-      ao SIGMAS (por exemplo: baixados, cedidos ou com a ND alterada depois da importação).
-      Eles <b>não</b> são removidos.
+    {% if n_remover %}
+    <div class="alert alert-danger small py-2 mt-2 mb-0">
+      <i class="bi bi-trash me-1"></i>
+      <b>{{ n_remover }}</b> bem(ns) desta ND que estão no sistema não aparecem nesta extração do SIGMAS
+      (baixados ou com outra situação, tombados depois da data de corte, com a ND alterada etc.) e
+      <b>serão excluídos</b> ao importar{% if previa.remover_avaliados %}, dos quais
+      <b>{{ previa.remover_avaliados }} já avaliado(s)</b> — a avaliação também é excluída{% endif %}.
+      A lista está no fim da página.
     </div>
     {% endif %}
 
-    {% if n_novos %}
+    {% if n_novos or n_remover %}
     <hr>
-    <form method="post" action="{{ url_for('admin_sigmas_previa') }}" id="form-recalc">
+    <form method="get" action="{{ url_for('admin_sigmas_previa') }}" id="form-recalc">
       <input type="hidden" name="nd" value="{{ previa.nd }}">
-      <input type="hidden" name="tombamento_ate" value="{{ previa.tombamento_ate.isoformat() }}">
       <input type="hidden" name="aplicar_avaliacoes" value="{{ '0' if aplicar else '1' }}">
     </form>
     <form method="post" action="{{ url_for('admin_sigmas_importar') }}"
           onsubmit="const b=this.querySelector('button[type=submit]'); b.disabled=true; b.querySelector('.spinner-border').classList.remove('d-none');">
       <input type="hidden" name="nd" value="{{ previa.nd }}">
-      <input type="hidden" name="tombamento_ate" value="{{ previa.tombamento_ate.isoformat() }}">
       <input type="hidden" name="aplicar_avaliacoes" value="{{ '1' if aplicar else '0' }}">
 
       <div class="form-check mb-3">
@@ -81,48 +100,87 @@
                  value="{{ previa.descricao_sugerida }}" placeholder="ex.: MOBILIÁRIO EM GERAL">
         </div>
         {% if previa.descricao_sugerida %}
-        <div class="form-text">Sugerida pela planilha desta ND. Mantendo-a, uma importação posterior da planilha (para trazer as agregações) cai no mesmo grupo do dashboard.</div>
+        <div class="form-text">Sugerida pela planilha Excel ou pela tabela de NDs. Se for a da planilha Excel desta ND, uma importação posterior dessa planilha cai no mesmo grupo do dashboard.</div>
         {% endif %}
       </div>
       {% endif %}
 
       <button type="submit" class="btn btn-success">
         <span class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
-        <i class="bi bi-database-down me-1"></i> Importar {{ n_novos }} bem(ns)
+        <i class="bi bi-database-down me-1"></i>
+        {% if n_novos %}Importar {{ n_novos }} bem(ns){% if n_remover %} e excluir {{ n_remover }}{% endif %}
+        {% else %}Excluir {{ n_remover }} bem(ns){% endif %}
       </button>
     </form>
     {% endif %}
   </div>
 </div>
 
-{% if n_novos %}
+{% set n_exist = previa.existentes %}
+{% set resto = LIMITE - (previa.novos[:LIMITE] | length) %}
+{% set mostrados = (previa.novos[:LIMITE] | length) + ([resto, previa.existentes_lista | length] | min) %}
+{% if previa.total_sigmas %}
 <div class="card border-0 shadow-sm">
   <div class="card-header bg-white fw-semibold border-0">
-    Bens novos{% if n_novos > LIMITE %} <span class="text-muted fw-normal small">(primeiros {{ LIMITE }} de {{ n_novos }})</span>{% endif %}
+    Registros extraídos
+    <span class="text-muted fw-normal small">
+      ({% if n_novos %}novos primeiro, depois os que já estão no sistema{% else %}todos já estão no sistema{% endif %}{% if previa.total_sigmas > mostrados %}; primeiros {{ mostrados }} de {{ previa.total_sigmas }} — a lista completa está na planilha{% endif %})
+    </span>
   </div>
   <div class="card-body pt-0">
     <div class="table-responsive">
     <table class="table table-sm table-hover align-middle mb-0 small">
       <thead class="table-light">
         <tr>
-          <th>NRP</th><th>Material</th><th>Marca</th><th>Modelo</th>
-          <th>Tombamento</th><th class="text-end">Valor contábil</th><th>Destino</th>
+          <th>NRP</th><th>Tipo</th><th>Material</th><th>Marca</th><th>Modelo</th>
+          <th>Tombamento</th><th class="text-end">Valor contábil</th><th class="text-end">Valor atual</th><th>Destino</th>
         </tr>
       </thead>
       <tbody>
         {% for n in previa.novos[:LIMITE] %}
         {% set st = STATUS_STYLE[n.status] %}
         <tr>
-          <td class="font-monospace">{{ n.bem.cod_nrp }}</td>
-          <td>{{ n.bem.material | strip_codigo }}</td>
-          <td>{{ n.bem.marca or '—' }}</td>
-          <td>{{ n.bem.modelo or '—' }}</td>
-          <td>{{ n.bem.data_tombamento or '—' }}</td>
-          <td class="text-end text-nowrap">{{ n.bem.valor_contabil | brl }}</td>
+          {{ colunas(n.bem) }}
           <td>
             <span class="badge text-bg-{{ st[0] }} fw-normal"><i class="bi {{ st[1] }}"></i></span>
             {% if n.user_id %}{{ users.get(n.user_id, '—') }}{% else %}<span class="text-muted">sem distribuição</span>{% endif %}
           </td>
+        </tr>
+        {% endfor %}
+        {% if resto > 0 %}
+        {% for b in previa.existentes_lista[:resto] %}
+        <tr class="text-muted">
+          {{ colunas(b) }}
+          <td><span class="badge text-bg-light border fw-normal"><i class="bi bi-database-check"></i></span> já no sistema</td>
+        </tr>
+        {% endfor %}
+        {% endif %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% if n_remover %}
+<div class="card border-0 shadow-sm mt-3">
+  <div class="card-header bg-white fw-semibold border-0 text-danger">
+    <i class="bi bi-trash me-1"></i>Serão excluídos
+    {% if n_remover > LIMITE %}<span class="text-muted fw-normal small">(primeiros {{ LIMITE }} de {{ n_remover }})</span>{% endif %}
+  </div>
+  <div class="card-body pt-0">
+    <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle mb-0 small">
+      <thead class="table-light">
+        <tr>
+          <th>NRP</th><th>Tipo</th><th>Material</th><th>Marca</th><th>Modelo</th>
+          <th>Tombamento</th><th class="text-end">Valor contábil</th><th class="text-end">Valor atual</th><th>Avaliação</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for b in previa.remover[:LIMITE] %}
+        <tr>
+          {{ colunas(b) }}
+          <td>{% if b.avaliado %}<span class="badge text-bg-danger fw-normal">avaliado</span>{% else %}<span class="text-muted">pendente</span>{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>

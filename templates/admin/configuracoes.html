@@ -10,6 +10,29 @@
 <form method="post" id="form-config">
 <div class="card border-0 shadow-sm mb-3">
   <div class="card-body">
+    <h6 class="fw-semibold mb-2">Comissão de reavaliação</h6>
+    <p class="small text-muted mb-2">
+      Aparecem no cabeçalho das planilhas extraídas do SIGMAS e no relatório PDF.
+    </p>
+    <div class="row g-2" style="max-width: 60rem;">
+      <div class="col-md-8">
+        <label class="form-label small mb-1" for="portaria_titulo">Título da portaria</label>
+        <input type="text" class="form-control form-control-sm" name="portaria_titulo" id="portaria_titulo"
+               maxlength="300" value="{{ portaria_titulo }}"
+               placeholder="Ex.: PORTARIA Nº 123, DE 10 DE MARÇO DE 2026">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small mb-1" for="processo_comissao">Número do processo</label>
+        <input type="text" class="form-control form-control-sm" name="processo_comissao" id="processo_comissao"
+               maxlength="100" value="{{ processo_comissao }}"
+               placeholder="Ex.: 12345/2026">
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-3">
+  <div class="card-body">
     <h6 class="fw-semibold mb-2">Data-base do cálculo de PUB e PVU</h6>
     <p class="small text-muted mb-2">
       PUB = anos inteiros entre a data de tombamento e esta data, limitado à vida útil da ND ·

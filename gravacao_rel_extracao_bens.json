@@ -1,0 +1,1044 @@
+{
+    "title": "Relatório reavaliação de bens",
+    "steps": [
+        {
+            "type": "setViewport",
+            "width": 1472,
+            "height": 911,
+            "deviceScaleFactor": 1,
+            "isMobile": false,
+            "hasTouch": false,
+            "isLandscape": false
+        },
+        {
+            "type": "navigate",
+            "url": "https://sigmas-pro.camara.gov.br/DEMAPGeral/Menu/DEMAP.asp",
+            "assertedEvents": [
+                {
+                    "type": "navigation",
+                    "url": "https://sigmas-pro.camara.gov.br/DEMAPGeral/Menu/DEMAP.asp",
+                    "title": "SIGMAS - Sistema de Gestão de Material e Serviço"
+                }
+            ]
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Patrimônio"
+                ],
+                [
+                    "tr:nth-of-type(10) > td"
+                ],
+                [
+                    "xpath///*[@id=\"Menu\"]/table/tbody/tr[10]/td"
+                ],
+                [
+                    "pierce/tr:nth-of-type(10) > td"
+                ],
+                [
+                    "text/Patrimônio"
+                ]
+            ],
+            "offsetY": 6,
+            "offsetX": 45,
+            "frame": [
+                0,
+                1
+            ],
+            "assertedEvents": [
+                {
+                    "type": "navigation"
+                }
+            ]
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Relatórios"
+                ],
+                [
+                    "tr:nth-of-type(175) > td"
+                ],
+                [
+                    "xpath///*[@id=\"Menu\"]/table/tbody/tr[175]/td"
+                ],
+                [
+                    "pierce/tr:nth-of-type(175) > td"
+                ]
+            ],
+            "offsetY": 7,
+            "offsetX": 65,
+            "frame": [
+                0,
+                1
+            ]
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Relatório genérico[role=\"link\"]"
+                ],
+                [
+                    "tr:nth-of-type(205) a"
+                ],
+                [
+                    "xpath///*[@id=\"Menu\"]/table/tbody/tr[205]/td/a"
+                ],
+                [
+                    "pierce/tr:nth-of-type(205) a"
+                ],
+                [
+                    "text/Relatório genérico"
+                ]
+            ],
+            "offsetY": 17,
+            "offsetX": 85,
+            "frame": [
+                0,
+                1
+            ]
+        },
+        {
+            "type": "change",
+            "value": "16",
+            "selectors": [
+                [
+                    "aria/Dados do NRP: Natureza de Despesa",
+                    "aria/[role=\"listbox\"]"
+                ],
+                [
+                    "select"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select"
+                ],
+                [
+                    "pierce/select"
+                ],
+                [
+                    "text/16"
+                ]
+            ],
+            "frame": [
+                0,
+                2
+            ],
+            "target": "main"
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Natureza de Despesa"
+                ],
+                [
+                    "option:nth-of-type(32)"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select/option[32]"
+                ],
+                [
+                    "pierce/option:nth-of-type(32)"
+                ],
+                [
+                    "text/Natureza de Despesa"
+                ]
+            ],
+            "offsetY": 2,
+            "offsetX": 51,
+            "frame": [
+                0,
+                2
+            ]
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/[role=\"form\"]",
+                    "aria/[role=\"textbox\"]"
+                ],
+                [
+                    "#classe\\.codNaturezaDespesa"
+                ],
+                [
+                    "xpath///*[@id=\"classe.codNaturezaDespesa\"]"
+                ],
+                [
+                    "pierce/#classe\\.codNaturezaDespesa"
+                ]
+            ],
+            "offsetY": 6,
+            "offsetX": 38.671875,
+            "frame": [
+                0,
+                2,
+                0
+            ]
+        },
+        {
+            "type": "change",
+            "value": "44905206",
+            "selectors": [
+                [
+                    "aria/[role=\"form\"]",
+                    "aria/[role=\"textbox\"]"
+                ],
+                [
+                    "#classe\\.codNaturezaDespesa"
+                ],
+                [
+                    "xpath///*[@id=\"classe.codNaturezaDespesa\"]"
+                ],
+                [
+                    "pierce/#classe\\.codNaturezaDespesa"
+                ]
+            ],
+            "frame": [
+                0,
+                2,
+                0
+            ],
+            "target": "main"
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Incluir campo"
+                ],
+                [
+                    "center > input:nth-of-type(1)"
+                ],
+                [
+                    "xpath//html/body/font/form/font/center/input[1]"
+                ],
+                [
+                    "pierce/center > input:nth-of-type(1)"
+                ],
+                [
+                    "text/Incluir campo"
+                ]
+            ],
+            "offsetY": 20.625,
+            "offsetX": 63.515625,
+            "frame": [
+                0,
+                2,
+                0
+            ],
+            "assertedEvents": [
+                {
+                    "type": "navigation"
+                }
+            ]
+        },
+        {
+            "type": "change",
+            "value": "1",
+            "selectors": [
+                [
+                    "aria/Dados do NRP: Natureza de Despesa",
+                    "aria/[role=\"listbox\"]"
+                ],
+                [
+                    "select"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select"
+                ],
+                [
+                    "pierce/select"
+                ],
+                [
+                    "text/16"
+                ]
+            ],
+            "frame": [
+                0,
+                2
+            ],
+            "target": "main"
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/NRP"
+                ],
+                [
+                    "option:nth-of-type(33)"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select/option[33]"
+                ],
+                [
+                    "pierce/option:nth-of-type(33)"
+                ]
+            ],
+            "offsetY": 1,
+            "offsetX": 16,
+            "frame": [
+                0,
+                2
+            ]
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Incluir campo"
+                ],
+                [
+                    "center > input:nth-of-type(2)"
+                ],
+                [
+                    "xpath//html/body/font/form/font/center/input[2]"
+                ],
+                [
+                    "pierce/center > input:nth-of-type(2)"
+                ],
+                [
+                    "text/Incluir campo"
+                ]
+            ],
+            "offsetY": 14.625,
+            "offsetX": 50.515625,
+            "frame": [
+                0,
+                2,
+                0
+            ],
+            "assertedEvents": [
+                {
+                    "type": "navigation"
+                }
+            ]
+        },
+        {
+            "type": "change",
+            "value": "5",
+            "selectors": [
+                [
+                    "aria/Dados do NRP: Natureza de Despesa",
+                    "aria/[role=\"listbox\"]"
+                ],
+                [
+                    "select"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select"
+                ],
+                [
+                    "pierce/select"
+                ],
+                [
+                    "text/16"
+                ]
+            ],
+            "frame": [
+                0,
+                2
+            ],
+            "target": "main"
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Material"
+                ],
+                [
+                    "option:nth-of-type(27)"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select/option[27]"
+                ],
+                [
+                    "pierce/option:nth-of-type(27)"
+                ]
+            ],
+            "offsetY": 6,
+            "offsetX": 27,
+            "frame": [
+                0,
+                2
+            ]
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Incluir campo"
+                ],
+                [
+                    "center > input:nth-of-type(2)"
+                ],
+                [
+                    "xpath//html/body/font/form/font/center/input[2]"
+                ],
+                [
+                    "pierce/center > input:nth-of-type(2)"
+                ],
+                [
+                    "text/Incluir campo"
+                ]
+            ],
+            "offsetY": 5.625,
+            "offsetX": 86.515625,
+            "frame": [
+                0,
+                2,
+                0
+            ],
+            "assertedEvents": [
+                {
+                    "type": "navigation"
+                }
+            ]
+        },
+        {
+            "type": "change",
+            "value": "12",
+            "selectors": [
+                [
+                    "aria/Dados do NRP: Natureza de Despesa",
+                    "aria/[role=\"listbox\"]"
+                ],
+                [
+                    "select"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select"
+                ],
+                [
+                    "pierce/select"
+                ],
+                [
+                    "text/16"
+                ]
+            ],
+            "frame": [
+                0,
+                2
+            ],
+            "target": "main"
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Marca"
+                ],
+                [
+                    "option:nth-of-type(26)"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select/option[26]"
+                ],
+                [
+                    "pierce/option:nth-of-type(26)"
+                ],
+                [
+                    "text/Marca"
+                ]
+            ],
+            "offsetY": 11,
+            "offsetX": 43,
+            "frame": [
+                0,
+                2
+            ]
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Incluir campo"
+                ],
+                [
+                    "center > input:nth-of-type(1)"
+                ],
+                [
+                    "xpath//html/body/font/form/font/center/input[1]"
+                ],
+                [
+                    "pierce/center > input:nth-of-type(1)"
+                ],
+                [
+                    "text/Incluir campo"
+                ]
+            ],
+            "offsetY": 13.625,
+            "offsetX": 93.515625,
+            "frame": [
+                0,
+                2,
+                0
+            ],
+            "assertedEvents": [
+                {
+                    "type": "navigation"
+                }
+            ]
+        },
+        {
+            "type": "change",
+            "value": "13",
+            "selectors": [
+                [
+                    "aria/Dados do NRP: Natureza de Despesa",
+                    "aria/[role=\"listbox\"]"
+                ],
+                [
+                    "select"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select"
+                ],
+                [
+                    "pierce/select"
+                ],
+                [
+                    "text/16"
+                ]
+            ],
+            "frame": [
+                0,
+                2
+            ],
+            "target": "main"
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Modelo"
+                ],
+                [
+                    "option:nth-of-type(27)"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select/option[27]"
+                ],
+                [
+                    "pierce/option:nth-of-type(27)"
+                ],
+                [
+                    "text/Modelo"
+                ]
+            ],
+            "offsetY": 6,
+            "offsetX": 19,
+            "frame": [
+                0,
+                2
+            ]
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Incluir campo"
+                ],
+                [
+                    "center > input:nth-of-type(1)"
+                ],
+                [
+                    "xpath//html/body/font/form/font/center/input[1]"
+                ],
+                [
+                    "pierce/center > input:nth-of-type(1)"
+                ],
+                [
+                    "text/Incluir campo"
+                ]
+            ],
+            "offsetY": 15.625,
+            "offsetX": 80.515625,
+            "frame": [
+                0,
+                2,
+                0
+            ],
+            "assertedEvents": [
+                {
+                    "type": "navigation"
+                }
+            ]
+        },
+        {
+            "type": "change",
+            "value": "11",
+            "selectors": [
+                [
+                    "aria/Dados do NRP: Natureza de Despesa",
+                    "aria/[role=\"listbox\"]"
+                ],
+                [
+                    "select"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select"
+                ],
+                [
+                    "pierce/select"
+                ],
+                [
+                    "text/16"
+                ]
+            ],
+            "frame": [
+                0,
+                2
+            ],
+            "target": "main"
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Situação do Bem"
+                ],
+                [
+                    "option:nth-of-type(42)"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select/option[42]"
+                ],
+                [
+                    "pierce/option:nth-of-type(42)"
+                ],
+                [
+                    "text/Situação do Bem"
+                ]
+            ],
+            "offsetY": 8,
+            "offsetX": 61,
+            "frame": [
+                0,
+                2
+            ]
+        },
+        {
+            "type": "change",
+            "value": "1",
+            "selectors": [
+                [
+                    "aria/[role=\"form\"]",
+                    "aria/[role=\"listbox\"]"
+                ],
+                [
+                    "#sit\\.codSituacaoBem"
+                ],
+                [
+                    "xpath///*[@id=\"sit.codSituacaoBem\"]"
+                ],
+                [
+                    "pierce/#sit\\.codSituacaoBem"
+                ],
+                [
+                    "text/1"
+                ]
+            ],
+            "frame": [
+                0,
+                2,
+                0
+            ],
+            "target": "main"
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/REGULAR"
+                ],
+                [
+                    "option:nth-of-type(29)"
+                ],
+                [
+                    "xpath///*[@id=\"sit.codSituacaoBem\"]/option[29]"
+                ],
+                [
+                    "pierce/option:nth-of-type(29)"
+                ]
+            ],
+            "offsetY": 6,
+            "offsetX": 45.921875,
+            "frame": [
+                0,
+                2,
+                0
+            ]
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Incluir campo"
+                ],
+                [
+                    "center > input:nth-of-type(1)"
+                ],
+                [
+                    "xpath//html/body/font/form/font/center/input[1]"
+                ],
+                [
+                    "pierce/center > input:nth-of-type(1)"
+                ],
+                [
+                    "text/Incluir campo"
+                ]
+            ],
+            "offsetY": 12.625,
+            "offsetX": 94.515625,
+            "frame": [
+                0,
+                2,
+                0
+            ],
+            "assertedEvents": [
+                {
+                    "type": "navigation"
+                }
+            ]
+        },
+        {
+            "type": "change",
+            "value": "6",
+            "selectors": [
+                [
+                    "aria/Dados do NRP: Natureza de Despesa",
+                    "aria/[role=\"listbox\"]"
+                ],
+                [
+                    "select"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select"
+                ],
+                [
+                    "pierce/select"
+                ],
+                [
+                    "text/16"
+                ]
+            ],
+            "frame": [
+                0,
+                2
+            ],
+            "target": "main"
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Data de Tombamento"
+                ],
+                [
+                    "option:nth-of-type(11)"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select/option[11]"
+                ],
+                [
+                    "pierce/option:nth-of-type(11)"
+                ],
+                [
+                    "text/Data de Tombamento"
+                ]
+            ],
+            "offsetY": 7,
+            "offsetX": 66,
+            "frame": [
+                0,
+                2
+            ]
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Incluir campo"
+                ],
+                [
+                    "center > input:nth-of-type(2)"
+                ],
+                [
+                    "xpath//html/body/font/form/font/center/input[2]"
+                ],
+                [
+                    "pierce/center > input:nth-of-type(2)"
+                ],
+                [
+                    "text/Incluir campo"
+                ]
+            ],
+            "offsetY": 8.625,
+            "offsetX": 40.515625,
+            "frame": [
+                0,
+                2,
+                0
+            ],
+            "assertedEvents": [
+                {
+                    "type": "navigation"
+                }
+            ]
+        },
+        {
+            "type": "change",
+            "value": "50",
+            "selectors": [
+                [
+                    "aria/Dados do NRP: Natureza de Despesa",
+                    "aria/[role=\"listbox\"]"
+                ],
+                [
+                    "select"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select"
+                ],
+                [
+                    "pierce/select"
+                ],
+                [
+                    "text/16"
+                ]
+            ],
+            "frame": [
+                0,
+                2
+            ],
+            "target": "main"
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Valor Contabil"
+                ],
+                [
+                    "option:nth-of-type(44)"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select/option[44]"
+                ],
+                [
+                    "pierce/option:nth-of-type(44)"
+                ]
+            ],
+            "offsetY": 5,
+            "offsetX": 66,
+            "frame": [
+                0,
+                2
+            ]
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Incluir campo"
+                ],
+                [
+                    "center > input:nth-of-type(1)"
+                ],
+                [
+                    "xpath//html/body/font/form/font/center/input[1]"
+                ],
+                [
+                    "pierce/center > input:nth-of-type(1)"
+                ],
+                [
+                    "text/Incluir campo"
+                ]
+            ],
+            "offsetY": 5.625,
+            "offsetX": 44.515625,
+            "frame": [
+                0,
+                2,
+                0
+            ],
+            "assertedEvents": [
+                {
+                    "type": "navigation"
+                }
+            ]
+        },
+        {
+            "type": "change",
+            "value": "61",
+            "selectors": [
+                [
+                    "aria/Dados do NRP: Natureza de Despesa",
+                    "aria/[role=\"listbox\"]"
+                ],
+                [
+                    "select"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select"
+                ],
+                [
+                    "pierce/select"
+                ],
+                [
+                    "text/16"
+                ]
+            ],
+            "frame": [
+                0,
+                2
+            ],
+            "target": "main"
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Valor Atualizado do Bem"
+                ],
+                [
+                    "option:nth-of-type(43)"
+                ],
+                [
+                    "xpath//html/body/center/form/table/tbody/tr/td[1]/font/select/option[43]"
+                ],
+                [
+                    "pierce/option:nth-of-type(43)"
+                ],
+                [
+                    "text/Valor Atualizado"
+                ]
+            ],
+            "offsetY": 2,
+            "offsetX": 66,
+            "frame": [
+                0,
+                2
+            ]
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Incluir campo"
+                ],
+                [
+                    "center > input:nth-of-type(1)"
+                ],
+                [
+                    "xpath//html/body/font/form/font/center/input[1]"
+                ],
+                [
+                    "pierce/center > input:nth-of-type(1)"
+                ],
+                [
+                    "text/Incluir campo"
+                ]
+            ],
+            "offsetY": 5.625,
+            "offsetX": 44.515625,
+            "frame": [
+                0,
+                2,
+                0
+            ]
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/[role=\"form\"]",
+                    "aria/[role=\"checkbox\"]"
+                ],
+                [
+                    "input[type='checkbox']"
+                ],
+                [
+                    "xpath//html/body/center/form/input[3]"
+                ],
+                [
+                    "pierce/input[type='checkbox']"
+                ]
+            ],
+            "offsetY": 7,
+            "offsetX": 6.453125,
+            "frame": [
+                0,
+                2
+            ]
+        },
+        {
+            "type": "click",
+            "target": "main",
+            "selectors": [
+                [
+                    "aria/Bens com Agregações"
+                ],
+                [
+                    "form > input:nth-of-type(2)"
+                ],
+                [
+                    "xpath//html/body/center/form/input[2]"
+                ],
+                [
+                    "pierce/form > input:nth-of-type(2)"
+                ],
+                [
+                    "text/Bens com Agregações"
+                ]
+            ],
+            "offsetY": 12,
+            "offsetX": 29.4375,
+            "frame": [
+                0,
+                2
+            ]
+        },
+        {
+            "type": "navigate",
+            "url": "https://sigmas-pro.camara.gov.br/DEMAPGeral/Menu/DEMAP.asp",
+            "assertedEvents": [
+                {
+                    "type": "navigation",
+                    "url": "https://sigmas-pro.camara.gov.br/DEMAPGeral/Menu/DEMAP.asp",
+                    "title": "SIGMAS - Sistema de Gestão de Material e Serviço"
+                }
+            ]
+        }
+    ]
+}

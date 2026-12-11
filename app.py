@@ -275,12 +275,24 @@ def admin_configuracoes():
         except ValueError:
             erros.append('Data-base inválida.')
             nova_base = vida_util.data_base_configurada()
+        portaria = ' '.join(request.form.get('portaria_titulo', '').split())
+        processo = ' '.join(request.form.get('processo_comissao', '').split())
+        if len(portaria) > 300:
+            erros.append('Título da portaria muito longo (máximo de 300 caracteres).')
+        if len(processo) > 100:
+            erros.append('Número do processo muito longo (máximo de 100 caracteres).')
         if erros:
             for e in erros[:10]:
                 flash(e, 'danger')
             return redirect(url_for('admin_configuracoes'))
 
         mudancas = vida_util.salvar_nds(alteracoes)
+        for chave, rotulo, novo, antigo in (
+                ('portaria_titulo', 'Portaria', portaria, vida_util.portaria_titulo()),
+                ('processo_comissao', 'Processo', processo, vida_util.processo_comissao())):
+            if novo != antigo:
+                vida_util.set_config(chave, novo)
+                mudancas.append(f'{rotulo}: "{antigo or "—"}" → "{novo or "—"}"')
         base_antiga = vida_util.data_base_configurada()
         if nova_base != base_antiga:
             vida_util.set_config('data_base', nova_base.isoformat() if nova_base else '')
@@ -303,6 +315,8 @@ def admin_configuracoes():
     return render_template('admin/configuracoes.html', nds=nds,
                            bens_por_nd=db.get_asset_count_by_nd(),
                            ec_padrao=vida_util.EC_PADRAO,
+                           portaria_titulo=vida_util.portaria_titulo(),
+                           processo_comissao=vida_util.processo_comissao(),
                            data_base=vida_util.data_base_configurada(), hoje=date.today(),
                            m2_de=vida_util.m2_tombamento_de_configurada(),
                            m2_de_padrao=vida_util.um_ano_antes(date.today()))
@@ -403,31 +417,53 @@ def admin_importar_planilhas():
 @app.route('/admin/sigmas')
 @admin_required
 def admin_sigmas():
-    tombamento_ate = sigmas.parse_data(request.args.get('tombamento_ate'))
-    naturezas, erro = [], None
-    try:
-        naturezas = sigmas.listar_naturezas(tombamento_ate)
-    except sigmas.SigmasError as e:
-        erro = str(e)
-    return render_template('admin/sigmas.html', naturezas=naturezas, erro=erro,
-                           tombamento_ate=tombamento_ate, api_url=sigmas.SIGMAS_API_URL,
-                           situacao=sigmas.SITUACAO)
+    return render_template('admin/sigmas.html', naturezas=sigmas.listar_naturezas(),
+                           situacao=sigmas.SITUACAO, sigmas_url=sigmas.extracao.SIGMAS_WEB_URL,
+                           tombamento_ate=sigmas.parse_data(request.args.get('tombamento_ate')))
 
 
-@app.route('/admin/sigmas/previa', methods=['POST'])
+@app.route('/admin/sigmas/extrair', methods=['POST'])
 @admin_required
-def admin_sigmas_previa():
+def admin_sigmas_extrair():
     nd = request.form.get('nd', '').strip()
     if not nd.isdigit():
         flash('Natureza de Despesa inválida.', 'danger')
         return redirect(url_for('admin_sigmas'))
     tombamento_ate = sigmas.parse_data(request.form.get('tombamento_ate'))
-    aplicar = request.form.get('aplicar_avaliacoes', '1') == '1'
     try:
-        previa = sigmas.montar_previa(nd, tombamento_ate, aplicar)
+        meta = sigmas.extrair(nd, tombamento_ate)
+    except sigmas.SigmasError as e:
+        flash(f'ND {nd}: {e}', 'danger')
+        return redirect(url_for('admin_sigmas',
+                                tombamento_ate=tombamento_ate.isoformat() if tombamento_ate else None))
+    flash(f"ND {nd}: {meta['total']} registro(s) extraído(s) do SIGMAS "
+          f"({meta['agregacoes']} agregação(ões)) para a planilha “{meta['arquivo']}”.", 'success')
+    return redirect(url_for('admin_sigmas_previa', nd=nd))
+
+
+@app.route('/admin/sigmas/planilha/<nd>')
+@admin_required
+def admin_sigmas_planilha(nd):
+    meta = sigmas.extracao.ultima_extracao(nd) if nd.isdigit() else None
+    if not meta:
+        abort(404)
+    return send_file(sigmas.extracao.caminho_planilha(meta), as_attachment=True,
+                     download_name=meta['arquivo'])
+
+
+@app.route('/admin/sigmas/previa')
+@admin_required
+def admin_sigmas_previa():
+    nd = request.args.get('nd', '').strip()
+    if not nd.isdigit():
+        flash('Natureza de Despesa inválida.', 'danger')
+        return redirect(url_for('admin_sigmas'))
+    aplicar = request.args.get('aplicar_avaliacoes', '1') == '1'
+    try:
+        previa = sigmas.montar_previa(nd, aplicar)
     except sigmas.SigmasError as e:
         flash(str(e), 'danger')
-        return redirect(url_for('admin_sigmas', tombamento_ate=tombamento_ate.isoformat()))
+        return redirect(url_for('admin_sigmas'))
     return render_template('admin/sigmas_previa.html', previa=previa, aplicar=aplicar,
                            status_labels=sigmas.STATUS_LABELS, situacao=sigmas.SITUACAO,
                            users={u['id']: u['name'] for u in db.get_all_users()})
@@ -440,18 +476,23 @@ def admin_sigmas_importar():
     if not nd.isdigit():
         flash('Natureza de Despesa inválida.', 'danger')
         return redirect(url_for('admin_sigmas'))
-    tombamento_ate = sigmas.parse_data(request.form.get('tombamento_ate'))
     aplicar = request.form.get('aplicar_avaliacoes') == '1'
     try:
-        r = sigmas.importar(nd, tombamento_ate, request.form.get('descricao'),
-                            aplicar, session['user_id'])
+        r = sigmas.importar(nd, request.form.get('descricao'), aplicar, session['user_id'])
     except sigmas.SigmasError as e:
         flash(str(e), 'danger')
-        return redirect(url_for('admin_sigmas', tombamento_ate=tombamento_ate.isoformat()))
+        return redirect(url_for('admin_sigmas'))
+    if r['removidos']:
+        flash(f"ND {nd}: {r['removidos']} bem(ns) que não estão mais na extração do SIGMAS "
+              f"excluído(s)" + (f", dos quais {r['removidos_avaliados']} avaliado(s)"
+                                if r['removidos_avaliados'] else '') + '.', 'warning')
     if not r['inseridos']:
-        flash(f'ND {nd}: nenhum bem novo para importar.', 'info')
+        if not r['removidos']:
+            flash(f'ND {nd}: nenhum bem novo para importar.', 'info')
     else:
         detalhes = []
+        if r['agregacoes']:
+            detalhes.append(f"{r['agregacoes']} agregação(ões)")
         if r['copiar_avaliacao']:
             detalhes.append(f"{r['copiar_avaliacao']} já avaliado(s) pelo grupo")
         if r['atribuir']:
@@ -460,7 +501,41 @@ def admin_sigmas_importar():
             detalhes.append(f"{r['livre']} sem distribuição")
         flash(f"ND {nd}: {r['inseridos']} bem(ns) importado(s) em “{r['planilha']}” ("
               + '; '.join(detalhes) + ').', 'success')
-    return redirect(url_for('admin_sigmas', tombamento_ate=tombamento_ate.isoformat()))
+    return redirect(url_for('admin_sigmas'))
+
+
+@app.route('/admin/sigmas/excluir', methods=['GET', 'POST'])
+@admin_required
+def admin_sigmas_excluir():
+    """Exclui a importação do SIGMAS de uma ND: GET mostra a confirmação, POST apaga."""
+    nd = (request.values.get('nd') or '').strip()
+    if not nd.isdigit():
+        flash('Natureza de Despesa inválida.', 'danger')
+        return redirect(url_for('admin_sigmas'))
+    resumo = sigmas.resumo_exclusao(nd)
+    if request.method == 'GET':
+        if not resumo['total']:
+            flash(f'ND {nd}: não há bens importados do SIGMAS para excluir.', 'info')
+            return redirect(url_for('admin_sigmas'))
+        return render_template('admin/sigmas_excluir.html', r=resumo)
+
+    justificativa = ' '.join((request.form.get('justificativa') or '').split())
+    if resumo['avaliados'] and len(justificativa) < 5:
+        flash('Informe a justificativa: há bens avaliados nesta importação.', 'danger')
+        return redirect(url_for('admin_sigmas_excluir', nd=nd))
+    if request.form.get('confirmar') != nd:
+        flash(f'Para confirmar, digite o número da ND ({nd}).', 'danger')
+        return redirect(url_for('admin_sigmas_excluir', nd=nd))
+    r = sigmas.excluir_importacao(nd, session['user_id'], justificativa or None,
+                                  apagar_extracao=request.form.get('apagar_extracao') == '1')
+    msg = f"ND {nd}: importação do SIGMAS excluída — {r['removidos']} bem(ns)"
+    if r['removidos_avaliados']:
+        msg += f", dos quais {r['removidos_avaliados']} avaliado(s)"
+    msg += '.'
+    if r['extracao_apagada']:
+        msg += ' A planilha extraída também foi apagada.'
+    flash(msg, 'warning')
+    return redirect(url_for('admin_sigmas'))
 
 
 # ── Admin — Servidores ───────────────────────────────────────────────────────

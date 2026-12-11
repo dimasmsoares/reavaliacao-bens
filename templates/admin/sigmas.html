@@ -5,78 +5,122 @@
 {% block content %}
 {% set aba = 'sigmas' %}
 {% include 'admin/_importar_tabs.html' %}
+{% macro num(n) %}{{ '{:,}'.format(n).replace(',', '.') }}{% endmacro %}
 
+<form method="post" action="{{ url_for('admin_sigmas_extrair') }}" id="form-extrair"
+      onsubmit="extraindo(event)">
 <div class="card border-0 shadow-sm mb-3">
   <div class="card-body">
     <p class="mb-2">
-      Escolha uma <b>Natureza de Despesa</b> para ver a prévia e importar os bens.
-      Só entram bens com situação <b>{{ situacao }}</b> tombados até a data de corte.
-      A importação <b>só acrescenta</b> bens novos: os que já estão no sistema não são alterados.
+      <b>Extrair do SIGMAS</b> baixa o <i>Relatório genérico</i> do Patrimônio da ND
+      (bens principais <b>e agregações</b>, situação <b>{{ situacao }}</b>) e transfere os dados para
+      uma planilha no layout da <b>PLANILHA MODELO</b>. Depois, a <b>prévia</b> mostra o que é novo e o
+      que saiu da extração: a importação acrescenta os novos e <b>exclui</b> os bens da ND que não vieram
+      na extração (tombados depois da data limite ou que deixaram de ser regulares); bens que continuam
+      não são alterados. O botão <i class="bi bi-trash"></i> exclui toda a importação do SIGMAS da ND.
     </p>
     <p class="small text-muted mb-3">
       <i class="bi bi-info-circle me-1"></i>
-      O SIGMAS não fornece as <b>agregações</b>; para trazê-las, importe também a planilha da ND
-      na aba <a href="{{ url_for('admin_importar') }}">Planilhas Excel</a>.
-      Fonte: API do SIGMAS em <code>{{ api_url }}</code>.
+      A extração usa o Microsoft Edge (sem janela) com o login do Windows de quem executa o sistema
+      em <code>{{ sigmas_url }}</code> e leva de alguns segundos a alguns minutos, conforme o tamanho da ND.
+      Uma extração substitui a anterior da mesma ND.
     </p>
-    <form method="get" class="row g-2 align-items-end">
+    <div class="row g-2 align-items-end">
       <div class="col-auto">
-        <label class="form-label small mb-1" for="tombamento_ate">Tombados até</label>
+        <label class="form-label small mb-1" for="tombamento_ate">Tombados até (opcional)</label>
         <input type="date" class="form-control form-control-sm" id="tombamento_ate"
-               name="tombamento_ate" value="{{ tombamento_ate.isoformat() }}" required>
+               name="tombamento_ate" value="{{ tombamento_ate.isoformat() if tombamento_ate else '' }}">
       </div>
-      <div class="col-auto">
-        <button class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-clockwise me-1"></i> Atualizar</button>
-      </div>
-    </form>
+      <div class="col-auto form-text mb-1">Em branco, todos os bens da ND.</div>
+    </div>
   </div>
 </div>
 
-{% if erro %}
-<div class="alert alert-danger"><i class="bi bi-exclamation-octagon me-1"></i>{{ erro }}</div>
-{% else %}
 <div class="card border-0 shadow-sm">
-  <div class="card-body">
+  <div class="card-header bg-white border-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span class="fw-semibold"><i class="bi bi-table me-1 text-primary"></i>Naturezas de Despesa</span>
+    <div class="form-check form-switch mb-0 small">
+      <input class="form-check-input" type="checkbox" id="so-sistema" onchange="filtrarNds()">
+      <label class="form-check-label" for="so-sistema">Só NDs com bens no sistema ou extraídas</label>
+    </div>
+  </div>
+  <div class="card-body pt-0">
     <div class="table-responsive">
     <table class="table table-sm table-hover align-middle mb-0">
       <thead class="table-light">
         <tr>
           <th>ND</th>
-          <th>No sistema como</th>
-          <th class="text-end" title="Bens {{ situacao }} tombados até {{ tombamento_ate.strftime('%d/%m/%Y') }}">No SIGMAS</th>
-          <th class="text-end" title="Bens principais já cadastrados no sistema">No sistema</th>
+          <th>Descrição</th>
+          <th class="text-end" title="Bens principais já cadastrados no sistema">Principais</th>
+          <th class="text-end" title="Agregações já cadastradas no sistema">Agregações</th>
+          <th>Última extração</th>
           <th></th>
         </tr>
       </thead>
       <tbody>
         {% for n in naturezas %}
-        <tr>
+        {% set ex = n.extracao %}
+        <tr class="linha-nd" data-tem="{{ 1 if (n.principais or n.agregacoes or ex) else 0 }}">
           <td class="font-monospace">{{ n.nd }}</td>
-          <td>
-            {% if n.planilha %}{{ n.planilha | planilha_curta }}
+          <td class="small">
+            {{ n.descricao }}
+            {% if n.planilha %}<div class="text-muted">No sistema como: {{ n.planilha | planilha_curta }}</div>{% endif %}
+          </td>
+          <td class="text-end">{{ num(n.principais) if n.principais else '—' }}</td>
+          <td class="text-end">{{ num(n.agregacoes) if n.agregacoes else '—' }}</td>
+          <td class="small">
+            {% if ex %}
+              {{ ex.extraido_em_dt.strftime('%d/%m/%Y %H:%M') }} ·
+              <b>{{ num(ex.total) }}</b> registro(s){% if ex.agregacoes %}, {{ num(ex.agregacoes) }} agreg.{% endif %}
+              {% if ex.tombamento_ate_dt %}<div class="text-muted">tombados até {{ ex.tombamento_ate_dt.strftime('%d/%m/%Y') }}</div>{% endif %}
             {% else %}<span class="text-muted">—</span>{% endif %}
           </td>
-          <td class="text-end">{{ '{:,}'.format(n.total_sigmas).replace(',', '.') }}</td>
-          <td class="text-end">{{ '{:,}'.format(n.no_sistema).replace(',', '.') if n.no_sistema else '—' }}</td>
-          <td class="text-end">
-            <form method="post" action="{{ url_for('admin_sigmas_previa') }}" class="d-inline"
-                  onsubmit="const b=this.querySelector('button'); b.disabled=true; b.querySelector('.spinner-border').classList.remove('d-none');">
-              <input type="hidden" name="nd" value="{{ n.nd }}">
-              <input type="hidden" name="tombamento_ate" value="{{ tombamento_ate.isoformat() }}">
-              <button class="btn btn-outline-primary btn-sm">
-                <span class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
-                <i class="bi bi-eye me-1"></i>Prévia
-              </button>
-            </form>
+          <td class="text-end text-nowrap">
+            <button type="submit" name="nd" value="{{ n.nd }}" class="btn btn-outline-primary btn-sm btn-extrair">
+              <span class="spinner-border spinner-border-sm me-1 d-none" role="status"></span>
+              <i class="bi bi-cloud-download me-1"></i>Extrair do SIGMAS
+            </button>
+            {% if ex %}
+            <a class="btn btn-outline-secondary btn-sm" title="Baixar a planilha extraída"
+               href="{{ url_for('admin_sigmas_planilha', nd=n.nd) }}"><i class="bi bi-file-earmark-excel"></i></a>
+            <a class="btn btn-success btn-sm" href="{{ url_for('admin_sigmas_previa', nd=n.nd) }}">
+              <i class="bi bi-eye me-1"></i>Prévia
+            </a>
+            {% endif %}
+            {% if n.importados_sigmas %}
+            <a class="btn btn-outline-danger btn-sm" title="Excluir os {{ num(n.importados_sigmas) }} bem(ns) importados do SIGMAS"
+               href="{{ url_for('admin_sigmas_excluir', nd=n.nd) }}"><i class="bi bi-trash"></i></a>
+            {% endif %}
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="5" class="text-muted text-center py-3">Nenhuma ND encontrada.</td></tr>
+        <tr><td colspan="6" class="text-muted text-center py-3">
+          Tabela de NDs vazia (veja <a href="{{ url_for('admin_configuracoes') }}">Configurações</a>).
+        </td></tr>
         {% endfor %}
       </tbody>
     </table>
     </div>
   </div>
 </div>
-{% endif %}
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filtrarNds() {
+  const so = document.getElementById('so-sistema').checked;
+  document.querySelectorAll('.linha-nd').forEach(tr => {
+    tr.classList.toggle('d-none', so && tr.dataset.tem === '0');
+  });
+}
+function extraindo(ev) {
+  const btn = ev.submitter;
+  if (!btn) return;
+  // o botão clicado leva a ND; os demais ficam bloqueados até a extração terminar
+  setTimeout(() => document.querySelectorAll('.btn-extrair').forEach(b => b.disabled = true), 0);
+  btn.querySelector('.spinner-border').classList.remove('d-none');
+  btn.lastChild.textContent = 'Extraindo…';
+}
+</script>
 {% endblock %}

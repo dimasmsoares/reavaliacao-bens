@@ -70,19 +70,28 @@ Acesse **Importar** no menu superior. Há duas abas, que podem ser usadas juntas
 
 **Planilhas Excel** — lista os arquivos de `planilhas_excel/` com a situação de cada um. Importe uma planilha com **Importar** ou todas as pendentes de uma vez. Cada planilha é importada uma única vez; bens principais cujo NRP já está no sistema (por exemplo, vindos do SIGMAS) não são duplicados, então a planilha traz só os que faltam e as **agregações**.
 
-**SIGMAS** — importa os bens principais direto do SIGMAS. É preciso que a API do SIGMAS (projeto `api_sigmas`) esteja em execução; o endereço padrão é `http://127.0.0.1:8000` e pode ser trocado pela variável de ambiente `SIGMAS_API_URL`.
+**SIGMAS** — extrai os bens de uma Natureza de Despesa direto do SIGMAS, **com as agregações**, e importa só os que faltam. A extração repete no navegador o caminho *Patrimônio > Relatórios > Relatório genérico* (campos Natureza de Despesa, NRP, Material, Marca, Modelo, Situação do Bem = REGULAR, Data de Tombamento, Valor Contábil e Valor Atualizado, "Em Excel", botão "Bens com Agregações"; veja `gravacao_rel_extracao_bens.json`), usando o Microsoft Edge sem janela e o login do Windows de quem executa o sistema. O relatório baixado é transferido para uma cópia da `PLANILHA MODELO.xlsx`, gravada em `planilhas_sigmas/`.
 
-1. Informe a data de corte ("Tombados até", padrão 31/12/2022). A tela lista as Naturezas de Despesa com a quantidade de bens **REGULARES** no SIGMAS e no sistema.
-2. Clique em **Prévia** na ND desejada: o sistema mostra quantos bens já estão cadastrados (não são alterados), quantos são novos e o destino de cada um.
-3. Clique em **Importar**. Bens novos de uma ND que já existe entram no mesmo grupo do dashboard (mesmo nome da planilha); para uma ND nova, informe a descrição (já vem preenchida com a da planilha da ND, se houver; mantendo-a, importar depois a planilha para trazer as agregações cai no mesmo grupo).
+1. A tela lista as NDs da tabela de Configurações, com os bens principais e as agregações já cadastrados e a última extração de cada uma. Opcionalmente, informe "Tombados até" (em branco, todos os bens da ND).
+2. Clique em **Extrair do SIGMAS** na ND desejada (de segundos a alguns minutos). A planilha gerada pode ser baixada pelo ícone do Excel; uma nova extração substitui a anterior.
+3. A **Prévia** mostra quantos registros já estão no sistema (não são alterados), quantos são novos (e quantos deles são agregações) e o destino de cada um.
+4. Clique em **Importar**. Bens novos de uma ND que já existe entram no mesmo grupo do dashboard; para uma ND nova, informe a descrição (já vem preenchida).
 
-Bens novos idênticos (mesmo material+marca+modelo) a um grupo que já existe seguem as regras do sistema:
+Na planilha gerada, as colunas A–I e R vêm do SIGMAS; o EC é o da ND em Configurações; PUB, Fator PUB, PVU e Fator PVU são calculados como na tela Planilhas; o FR é a fórmula da planilha; VMB e VBR ficam em branco.
+
+A importação também **exclui** os bens da ND que estão no sistema mas não aparecem na extração (baixados ou com outra situação, tombados depois da data "Tombados até", com a ND alterada etc.), inclusive os já avaliados — a avaliação, a distribuição e a reserva offline deles também são excluídas. A prévia mostra quantos e quais serão excluídos, destacando os avaliados, e a exclusão fica no `audit_log` (`excluir_sigmas`, com os NRPs). Uma extração vazia não exclui nada.
+
+Para desfazer uma importação, o botão de **lixeira** da ND abre a tela **Excluir importação do SIGMAS**, que mostra quantos bens serão excluídos (avaliados, distribuídos e em pacote offline) e exclui **todos os bens da ND importados do SIGMAS**, com avaliações, distribuição e reservas offline. Bens da ND vindos de planilha Excel são mantidos. Para confirmar, é preciso digitar o número da ND; havendo bens avaliados, a justificativa é obrigatória. Opcionalmente, apaga também a planilha extraída. A ação fica no `audit_log` (`excluir_importacao_sigmas`).
+
+Um bem principal já existe se o NRP já está cadastrado; uma agregação já existe se há agregação com o mesmo NRP, material, marca e modelo (contando as repetidas). A mesma regra vale na aba Planilhas Excel, então extrair do SIGMAS e importar a planilha da mesma ND não duplica bens.
+
+Bens novos idênticos (mesmo tipo+material+marca+modelo) a um grupo que já existe seguem as regras do sistema:
 - grupo já avaliado em M1/M2: recebem a mesma avaliação e vão para o mesmo servidor (pode ser desligado na prévia);
 - grupo avaliado em M3: ficam pendentes com o mesmo servidor (o valor depende do valor contábil e da data de cada bem);
 - grupo pendente já distribuído: vão para o mesmo servidor;
 - demais: ficam sem distribuição.
 
-> O SIGMAS não fornece as **agregações**; para trazê-las, importe também a planilha da ND na aba Planilhas Excel. O "Valor Atual" (depreciado) também não está disponível na API e fica em branco nos bens importados. Cada importação é registrada no `audit_log`.
+> Cada importação é registrada no `audit_log`. Variáveis de ambiente: `SIGMAS_WEB_URL` (padrão `https://sigmas-pro.camara.gov.br`) e `SIGMAS_BROWSER` (padrão `msedge`). A API do SIGMAS (`api_sigmas`) continua sendo usada só pela M2.
 
 #### 2. Distribuir os Bens
 
@@ -109,7 +118,7 @@ O **Dashboard** (`/admin`) exibe:
 
 Na tela **Planilhas**, o admin escolhe uma planilha e vê a tabela de bens nas mesmas colunas da planilha Excel, com o VMB já registrado. Passando o mouse sobre o VMB aparecem metodologia, referência, avaliador, data e observação; clicando no NRP abrem os prints da avaliação. Há filtro por situação (todos, avaliados, pendentes), busca e paginação. Os nomes das planilhas no Dashboard também abrem essa tela.
 
-Na tela **Configurações**, o admin edita a tabela de parâmetros por Natureza de Despesa (vida útil, EC, valor residual e ativo), carregada inicialmente do arquivo `Tabela ND.xlsx`, e a data-base do cálculo (em branco = data de hoje). Na tela Planilhas: PUB = anos inteiros desde o tombamento até a data-base, limitado à vida útil da ND; PVU = vida útil − PUB; Fator PUB = PUB ÷ vida útil × 10, com arredondamento matemático; Fator PVU = 10 − Fator PUB; FR (Fator de Reavaliação) = (4 × EC + 6 × Fator PVU − 3 × Fator PUB) ÷ 100, com o EC (Estado de Conservação) de cada ND, editável em Configurações (padrão 8). Ex.: computador com vida útil de 5 anos e 2 anos de uso → PUB 2, PVU 3, Fator PUB 4, Fator PVU 6, FR 0,56. VBR (Valor do Bem Reavaliado), sempre arredondado para reais inteiros (sem centavos) = VMB × FR quando o preço pesquisado é de bem novo; quando é de bem usado (ou sem referência, como na M3), VBR = VMB.
+Na tela **Configurações**, o admin edita a tabela de parâmetros por Natureza de Despesa (vida útil, EC, valor residual e ativo), carregada inicialmente do arquivo `Tabela ND.xlsx`, a data-base do cálculo (em branco = data de hoje) e os dados da comissão de reavaliação — título da portaria e número do processo —, que aparecem no cabeçalho das planilhas extraídas do SIGMAS e no relatório PDF. Na tela Planilhas: PUB = anos inteiros desde o tombamento até a data-base, limitado à vida útil da ND; PVU = vida útil − PUB; Fator PUB = PUB ÷ vida útil × 10, com arredondamento matemático; Fator PVU = 10 − Fator PUB; FR (Fator de Reavaliação) = (4 × EC + 6 × Fator PVU − 3 × Fator PUB) ÷ 100, com o EC (Estado de Conservação) de cada ND, editável em Configurações (padrão 8). Ex.: computador com vida útil de 5 anos e 2 anos de uso → PUB 2, PVU 3, Fator PUB 4, Fator PVU 6, FR 0,56. VBR (Valor do Bem Reavaliado), sempre arredondado para reais inteiros (sem centavos) = VMB × FR quando o preço pesquisado é de bem novo; quando é de bem usado (ou sem referência, como na M3), VBR = VMB.
 Na tela **Servidores**, clique em **Bens** para ver a lista completa de bens atribuídos a um servidor, com valor de mercado, metodologia utilizada, referência do valor pesquisado, observação e data de avaliação.
 
 Para desfazer uma avaliação, clique no botão de desfazer e informe a justificativa. Quando o bem pertence a um grupo com vários bens similares avaliados, o modal exibe um checkbox opcional **"Desfazer também para todos os bens similares do grupo"**, permitindo reverter o grupo inteiro de uma só vez. Todas as remoções são registradas no `audit_log`.
@@ -240,10 +249,14 @@ reavaliacao_bens/
 ├── pdf_report.py           # Geração do relatório PDF dos bens avaliados
 ├── backup.py               # Backup do banco + prints (local e pasta de rede)
 ├── offline_package.py      # Pacote de avaliação offline (download e importação)
-├── sigmas_import.py        # Importação de bens por ND pela API do SIGMAS
+├── sigmas_import.py        # Importação de bens do SIGMAS por ND (prévia e gravação) + consulta M2
+├── sigmas_extracao.py      # Extração do Relatório genérico do SIGMAS para a PLANILHA MODELO
+├── PLANILHA MODELO.xlsx    # Modelo das planilhas geradas pela extração do SIGMAS
+├── gravacao_rel_extracao_bens.json # Gravação (Chrome) do passo a passo da extração
 ├── requirements.txt        # Dependências Python
 │
 ├── planilhas_excel/        # Planilhas originais (NUNCA modificar)
+├── planilhas_sigmas/       # Planilhas extraídas do SIGMAS (geradas; ignorado no git)
 │
 ├── templates/
 │   ├── base.html           # Layout base com navbar
@@ -257,6 +270,7 @@ reavaliacao_bens/
 │   │   ├── importar_planilhas.html # Importar: aba Planilhas Excel
 │   │   ├── sigmas.html         # Importar do SIGMAS: lista de NDs
 │   │   ├── sigmas_previa.html  # Importar do SIGMAS: prévia da ND
+│   │   ├── sigmas_excluir.html # Importar do SIGMAS: excluir a importação da ND
 │   │   └── usuario_bens.html   # Bens de um servidor (admin)
 │   └── servidor/
 │       ├── avaliar.html        # Tela principal de avaliação

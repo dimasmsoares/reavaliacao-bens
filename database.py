@@ -1059,17 +1059,40 @@ def log_admin_action(action, admin_id, justificativa):
 
 
 # ── Importação do SIGMAS ───────────────────────────────────────────────────
-# Só bens principais (tipo NULL) vêm do SIGMAS; agregações continuam nas planilhas.
+# Bens principais e agregações extraídos do Relatório genérico (sigmas_extracao.py).
 
-def get_principal_count_by_nd():
-    """{natureza_despesa: quantidade de bens principais no sistema}."""
+def get_asset_count_by_nd_tipo():
+    """{natureza_despesa: {'principais': n, 'agregacoes': n, 'sigmas': n}} dos bens no
+    sistema ('sigmas' = quantos vieram da importação do SIGMAS)."""
     conn = get_db()
     rows = conn.execute("""
-        SELECT natureza_despesa, COUNT(*) FROM assets
-        WHERE tipo IS NULL GROUP BY natureza_despesa
+        SELECT natureza_despesa,
+               SUM(CASE WHEN tipo IS NULL THEN 1 ELSE 0 END),
+               SUM(CASE WHEN tipo IS NOT NULL THEN 1 ELSE 0 END),
+               SUM(CASE WHEN fonte = 'sigmas' THEN 1 ELSE 0 END)
+        FROM assets GROUP BY natureza_despesa
     """).fetchall()
     conn.close()
-    return {r[0]: r[1] for r in rows}
+    return {r[0]: {'principais': r[1] or 0, 'agregacoes': r[2] or 0, 'sigmas': r[3] or 0}
+            for r in rows}
+
+
+def chave_agregacao(b):
+    """Identifica uma agregação: NRP do bem principal + material + marca + modelo
+    (agregações iguais do mesmo bem aparecem repetidas e são contadas)."""
+    return (b.get('nrp'), b.get('material'), b.get('marca'), b.get('modelo'))
+
+
+def get_agregacao_counts(conn):
+    """{chave_agregacao: quantidade} das agregações já cadastradas."""
+    from collections import Counter
+    return Counter({
+        (r['nrp'], r['material'], r['marca'], r['modelo']): r['n']
+        for r in conn.execute("""
+            SELECT nrp, material, marca, modelo, COUNT(*) AS n FROM assets
+            WHERE tipo IS NOT NULL GROUP BY nrp, material, marca, modelo
+        """)
+    })
 
 
 def get_planilha_for_nd(nd):
@@ -1083,46 +1106,55 @@ def get_planilha_for_nd(nd):
     return row[0] if row else None
 
 
-def get_principal_nrps_for_nd(nd):
+def get_assets_for_nd(nd):
+    """Bens (principais e agregações) da ND no sistema, com a indicação de avaliado."""
     conn = get_db()
-    rows = conn.execute(
-        "SELECT nrp FROM assets WHERE tipo IS NULL AND natureza_despesa = ?", (str(nd),)
-    ).fetchall()
+    rows = conn.execute("""
+        SELECT a.id, a.nrp, a.tipo, a.material, a.marca, a.modelo, a.data_tombamento,
+               a.valor_contabil, a.valor_atual, r.id IS NOT NULL AS avaliado
+        FROM assets a LEFT JOIN reviews r ON r.asset_id = a.id
+        WHERE a.natureza_despesa = ?
+        ORDER BY a.id
+    """, (str(nd),)).fetchall()
     conn.close()
-    return {r[0] for r in rows}
+    return [dict(r) for r in rows]
 
 
 def _sigmas_context(conn):
     """Estado atual usado para classificar bens vindos do SIGMAS:
     - nrps: NRPs de bens principais já cadastrados (qualquer ND);
-    - reviewed: (material, marca, modelo) -> avaliação mais recente do grupo principal
+    - agregacoes: {chave_agregacao: quantidade} das agregações já cadastradas;
+    - reviewed: (tipo, material, marca, modelo) -> avaliação mais recente do grupo
       (asset_id de origem, user_id, metodologia);
-    - pending_user: (material, marca, modelo) -> servidor com bens pendentes do grupo.
-    A chave de grupo é a mesma da propagação de save_review (sem planilha)."""
+    - pending_user: (tipo, material, marca, modelo) -> servidor com bens pendentes do grupo.
+    A chave de grupo é a mesma da propagação de save_review (sem planilha; tipo ''
+    para bem principal)."""
     nrps = {r[0] for r in conn.execute("SELECT nrp FROM assets WHERE tipo IS NULL")}
     reviewed = {}
     for r in conn.execute("""
-        SELECT a.material, a.marca, a.modelo, r.asset_id, r.user_id, r.metodologia
+        SELECT COALESCE(a.tipo, '') AS tipo, a.material, a.marca, a.modelo,
+               r.asset_id, r.user_id, r.metodologia
         FROM assets a JOIN reviews r ON r.asset_id = a.id
-        WHERE a.tipo IS NULL
-          AND a.material IS NOT NULL AND a.marca IS NOT NULL AND a.modelo IS NOT NULL
+        WHERE a.material IS NOT NULL AND a.marca IS NOT NULL AND a.modelo IS NOT NULL
         ORDER BY r.updated_at
     """):
-        reviewed[(r['material'], r['marca'], r['modelo'])] = {
+        reviewed[(r['tipo'], r['material'], r['marca'], r['modelo'])] = {
             'asset_id': r['asset_id'], 'user_id': r['user_id'],
             'metodologia': r['metodologia'] or 'M1',
         }
     pending_user = {}
     for r in conn.execute("""
-        SELECT a.material, a.marca, a.modelo, asg.user_id
+        SELECT COALESCE(a.tipo, '') AS tipo, a.material, a.marca, a.modelo, asg.user_id
         FROM assets a
         JOIN assignments asg ON asg.asset_id = a.id
         LEFT JOIN reviews r ON r.asset_id = a.id
-        WHERE a.tipo IS NULL AND r.id IS NULL
+        WHERE r.id IS NULL
           AND a.material IS NOT NULL AND a.marca IS NOT NULL AND a.modelo IS NOT NULL
     """):
-        pending_user.setdefault((r['material'], r['marca'], r['modelo']), r['user_id'])
-    return {'nrps': nrps, 'reviewed': reviewed, 'pending_user': pending_user}
+        pending_user.setdefault((r['tipo'], r['material'], r['marca'], r['modelo']),
+                                r['user_id'])
+    return {'nrps': nrps, 'agregacoes': get_agregacao_counts(conn),
+            'reviewed': reviewed, 'pending_user': pending_user}
 
 
 def get_sigmas_context():
@@ -1133,40 +1165,128 @@ def get_sigmas_context():
         conn.close()
 
 
-def insert_sigmas_assets(planilha, itens, admin_id, descricao_log):
+def _excluir_bens(conn, ids):
+    """Apaga os bens `ids` com as avaliações, atribuições e reservas offline (sem commit).
+    Devolve (bens excluídos, avaliações excluídas)."""
+    removidos = avaliados = 0
+    for i in range(0, len(ids), 500):
+        lote = ids[i:i + 500]
+        marcas = ','.join('?' * len(lote))
+        avaliados += conn.execute(
+            f"DELETE FROM reviews WHERE asset_id IN ({marcas})", lote).rowcount
+        conn.execute(f"DELETE FROM assignments WHERE asset_id IN ({marcas})", lote)
+        conn.execute(f"DELETE FROM offline_checkouts WHERE asset_id IN ({marcas})", lote)
+        removidos += conn.execute(
+            f"DELETE FROM assets WHERE id IN ({marcas})", lote).rowcount
+    return removidos, avaliados
+
+
+def get_sigmas_import_summary(nd):
+    """Resumo dos bens da ND importados do SIGMAS (fonte='sigmas') e dos vindos de
+    planilha Excel, que não são afetados pela exclusão da importação."""
+    conn = get_db()
+    r = conn.execute("""
+        SELECT COUNT(*) AS total,
+               COALESCE(SUM(a.tipo IS NULL), 0) AS principais,
+               COALESCE(SUM(a.tipo IS NOT NULL), 0) AS agregacoes,
+               COALESCE(SUM(r.id IS NOT NULL), 0) AS avaliados,
+               COALESCE(SUM(r.id IS NULL AND EXISTS (
+                   SELECT 1 FROM assignments s WHERE s.asset_id = a.id)), 0) AS distribuidos,
+               COALESCE(SUM(EXISTS (
+                   SELECT 1 FROM offline_checkouts o WHERE o.asset_id = a.id)), 0) AS offline
+        FROM assets a LEFT JOIN reviews r ON r.asset_id = a.id
+        WHERE a.natureza_despesa = ? AND a.fonte = 'sigmas'
+    """, (str(nd),)).fetchone()
+    resumo = dict(r)
+    resumo['excel'] = conn.execute(
+        "SELECT COUNT(*) FROM assets WHERE natureza_despesa = ? AND fonte IS NULL",
+        (str(nd),)).fetchone()[0]
+    resumo['planilhas'] = [row[0] for row in conn.execute(
+        "SELECT DISTINCT planilha FROM assets WHERE natureza_despesa = ? AND fonte = 'sigmas'",
+        (str(nd),))]
+    conn.close()
+    return resumo
+
+
+def delete_sigmas_import(nd, admin_id, justificativa=None):
+    """Exclui todos os bens da ND importados do SIGMAS (com avaliações, atribuições e
+    reservas offline) numa transação e registra 'excluir_importacao_sigmas' no audit_log.
+    Bens vindos de planilha Excel (fonte NULL) são mantidos."""
+    conn = get_db()
+    try:
+        ids = [r[0] for r in conn.execute(
+            "SELECT id FROM assets WHERE natureza_despesa = ? AND fonte = 'sigmas'", (str(nd),))]
+        removidos, avaliados = _excluir_bens(conn, ids)
+        if removidos:
+            texto = (f"ND {nd}: importação do SIGMAS excluída — {removidos} bem(ns), "
+                     f"{avaliados} avaliado(s)")
+            if justificativa:
+                texto += f". Justificativa: {justificativa}"
+            conn.execute("""
+                INSERT INTO audit_log (action, asset_id, admin_id, target_user_id,
+                                       justificativa, created_at)
+                VALUES ('excluir_importacao_sigmas', NULL, ?, NULL, ?, ?)
+            """, (admin_id, texto, datetime.utcnow().isoformat()))
+        conn.commit()
+        return {'removidos': removidos, 'removidos_avaliados': avaliados}
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def insert_sigmas_assets(planilha, itens, admin_id, descricao_log, remover=()):
     """Grava os bens classificados por sigmas_import.classificar() numa única transação.
 
-    Cada item: {'bem': {...}, 'acao': 'copiar_avaliacao'|'atribuir'|'livre',
-    'origem_asset_id': int|None, 'user_id': int|None}. NRPs que já existirem no
-    momento da gravação são ignorados. Retorna contagens por ação efetivamente feita."""
+    Cada item: {'bem': {...campos do bem...}, 'acao': 'copiar_avaliacao'|'atribuir'|'livre',
+    'origem_asset_id': int|None, 'user_id': int|None}. Bens que já existirem no
+    momento da gravação (principal com o mesmo NRP; agregação com a mesma
+    chave_agregacao, uma por repetida) são ignorados. Retorna contagens por ação
+    efetivamente feita.
+
+    `remover`: bens (dicts com id e nrp) da ND que não estão mais na extração do
+    SIGMAS (baixados, tombados depois da data de corte etc.). São excluídos na mesma
+    transação, depois da inclusão (para que um bem novo ainda possa copiar a avaliação
+    de um idêntico excluído), com avaliação, distribuição e reserva offline."""
     now = datetime.utcnow().isoformat()
     conn = get_db()
     try:
         existentes = {r[0] for r in conn.execute("SELECT nrp FROM assets WHERE tipo IS NULL")}
+        agregacoes = get_agregacao_counts(conn)
         valid_users = {r[0] for r in conn.execute("SELECT id FROM users")}
         row_index = conn.execute(
             "SELECT COALESCE(MAX(row_index), 0) FROM assets WHERE planilha = ?", (planilha,)
         ).fetchone()[0]
-        counts = {'inseridos': 0, 'copiar_avaliacao': 0, 'atribuir': 0, 'livre': 0,
-                  'ja_existentes': 0}
+        counts = {'inseridos': 0, 'agregacoes': 0, 'copiar_avaliacao': 0, 'atribuir': 0,
+                  'livre': 0, 'ja_existentes': 0}
         for item in itens:
             b = item['bem']
-            nrp = str(b['cod_nrp'])
-            if nrp in existentes:
+            nrp = str(b['nrp'])
+            if b.get('tipo'):
+                chave = chave_agregacao(b)
+                if agregacoes[chave] > 0:
+                    agregacoes[chave] -= 1
+                    counts['ja_existentes'] += 1
+                    continue
+            elif nrp in existentes:
                 counts['ja_existentes'] += 1
                 continue
-            existentes.add(nrp)
+            else:
+                existentes.add(nrp)
             row_index += 1
             cur = conn.execute("""
                 INSERT INTO assets
                     (planilha, row_index, natureza_despesa, material, nrp, tipo,
                      marca, modelo, data_tombamento, valor_contabil, valor_atual, fonte)
-                VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, 'sigmas')
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'sigmas')
             """, (planilha, row_index, str(b['natureza_despesa']), b.get('material'), nrp,
-                  b.get('marca'), b.get('modelo'), b.get('data_tombamento'),
-                  b.get('valor_contabil')))
+                  b.get('tipo'), b.get('marca'), b.get('modelo'), b.get('data_tombamento'),
+                  b.get('valor_contabil'), b.get('valor_atual')))
             asset_id = cur.lastrowid
             counts['inseridos'] += 1
+            if b.get('tipo'):
+                counts['agregacoes'] += 1
 
             acao = item['acao']
             user_id = item.get('user_id') if item.get('user_id') in valid_users else None
@@ -1196,6 +1316,19 @@ def insert_sigmas_assets(planilha, itens, admin_id, descricao_log):
                 VALUES ('importar_sigmas', NULL, ?, NULL, ?, ?)
             """, (admin_id, f"{descricao_log}: {counts['inseridos']} bem(ns) em '{planilha}'",
                   now))
+
+        counts['removidos'], counts['removidos_avaliados'] = _excluir_bens(
+            conn, [b['id'] for b in remover])
+        if counts['removidos']:
+            nrps = ', '.join(sorted({str(b['nrp']) for b in remover},
+                                    key=lambda n: (len(n), n)))
+            conn.execute("""
+                INSERT INTO audit_log (action, asset_id, admin_id, target_user_id,
+                                       justificativa, created_at)
+                VALUES ('excluir_sigmas', NULL, ?, NULL, ?, ?)
+            """, (admin_id, f"{descricao_log}: {counts['removidos']} bem(ns) fora da extração "
+                            f"excluído(s) de '{planilha}' ({counts['removidos_avaliados']} "
+                            f"avaliado(s)). NRPs: {nrps}", now))
         conn.commit()
         return counts
     except Exception:

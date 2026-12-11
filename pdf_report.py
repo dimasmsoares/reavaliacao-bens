@@ -14,6 +14,7 @@ from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table, Tab
                                  Image as RLImage, KeepTogether, HRFlowable)
 
 import database as db
+from vida_util import portaria_titulo, processo_comissao
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 SCREENSHOTS_DIR = os.path.join(BASE_DIR, 'screenshots')
@@ -266,6 +267,11 @@ def generate_pdf_report(user_id=None, user_name=None):
     if user_name:
         title += f' — {user_name}'
     story.append(Paragraph(title, styles['title']))
+
+    comissao = [escape(t) for t in (portaria_titulo(), processo_comissao() and
+                                    f'Processo nº {processo_comissao()}') if t]
+    if comissao:
+        story.append(Paragraph(' &nbsp;·&nbsp; '.join(comissao), styles['subtitle']))
 
     total_bens = sum(len(e['nrps']) for e in entries)
     story.append(Paragraph(
